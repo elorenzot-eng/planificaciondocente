@@ -98,6 +98,20 @@ export async function PATCH(req: Request) {
   const id = String(body.id||"");
   if (!id) return NextResponse.json({error:"Identificador requerido"},{status:400});
 
+  if (kind === "demo") {
+    if (admin.role !== "SUPERADMIN") return NextResponse.json({error:"No autorizado"},{status:403});
+    const target = await prisma.user.findUnique({where:{id}});
+    if (!target || target.role !== "DOCENTE") return NextResponse.json({error:"Solo cuentas docentes"},{status:400});
+    if (target.accountType === "INDIVIDUAL") return NextResponse.json({error:"La cuenta ya es individual; revisar su suscripción antes de convertirla"},{status:409});
+    const item = await prisma.$transaction(async tx => {
+      const org = await tx.organization.create({data:{name:"Cuenta personal · Demo "+target.name}});
+      const school = await tx.school.create({data:{name:"Espacio personal de "+target.name,organizationId:org.id}});
+      await tx.academicYear.create({data:{year:new Date().getFullYear()+1,schoolId:school.id}});
+      return tx.user.update({where:{id},data:{organizationId:org.id,schoolId:school.id,accountType:"INDIVIDUAL",active:true,subscriptionStatus:"ACTIVE",subscriptionEndsAt:new Date("2099-12-31T00:00:00Z"),monthlyPriceClp:0,monthlyAiLimit:60,monthlyAiUsed:0,aiUsageResetAt:new Date(Date.now()+30*86400000)},select:{id:true,email:true,role:true,accountType:true}});
+    });
+    return NextResponse.json(item);
+  }
+
   if (kind === "school") {
     const school = await prisma.school.findUnique({where:{id},select:{id:true,organizationId:true}});
     if (!school || (admin.role !== "SUPERADMIN" && school.organizationId !== admin.organizationId) || admin.role === "DIRECTOR") return NextResponse.json({error:"Establecimiento no autorizado"},{status:403});
