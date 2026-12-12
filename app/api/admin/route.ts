@@ -101,7 +101,7 @@ export async function PATCH(req: Request) {
   if (kind === "demo") {
     if (admin.role !== "SUPERADMIN") return NextResponse.json({error:"No autorizado"},{status:403});
     const target = await prisma.user.findUnique({where:{id}});
-    if (!target || target.role !== "DOCENTE") return NextResponse.json({error:"Solo cuentas docentes"},{status:400});
+    if (!target || target.email !== "demo@educantay.cl" || target.role !== "DOCENTE") return NextResponse.json({error:"Solo cuentas docentes"},{status:400});
     if (target.accountType === "INDIVIDUAL") return NextResponse.json({error:"La cuenta ya es individual; revisar su suscripción antes de convertirla"},{status:409});
     const item = await prisma.$transaction(async tx => {
       const org = await tx.organization.create({data:{name:"Cuenta personal · Demo "+target.name}});
