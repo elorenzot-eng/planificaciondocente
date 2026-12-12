@@ -14,7 +14,7 @@ async function send(user,days){
 }
 async function main(){
  if(!process.env.RESEND_API_KEY)throw new Error("RESEND_API_KEY missing");
- const now=new Date();const users=await prisma.user.findMany({where:{accountType:"INDIVIDUAL",subscriptionStatus:"ACTIVE",active:true,subscriptionEndsAt:{gt:now}},select:{id:true,name:true,email:true,subscriptionEndsAt:true}});
+ const now=new Date();const users=await prisma.user.findMany({where:{email:{not:"demo@educantay.cl"},accountType:"INDIVIDUAL",subscriptionStatus:"ACTIVE",active:true,subscriptionEndsAt:{gt:now}},select:{id:true,name:true,email:true,subscriptionEndsAt:true}});
  for(const user of users){const days=Math.ceil((user.subscriptionEndsAt.getTime()-now.getTime())/DAY);if(![7,3,1].includes(days))continue;
   const exists=await prisma.subscriptionReminder.findUnique({where:{userId_subscriptionEndsAt_daysBefore:{userId:user.id,subscriptionEndsAt:user.subscriptionEndsAt,daysBefore:days}}});if(exists)continue;
   try{await send(user,days);await prisma.subscriptionReminder.create({data:{userId:user.id,subscriptionEndsAt:user.subscriptionEndsAt,daysBefore:days}});console.log("renewal-reminder-sent",days,user.id)}catch(e){console.error("renewal-reminder-failed",days,user.id,String(e))}
