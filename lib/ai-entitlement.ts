@@ -1,6 +1,13 @@
 import {prisma} from "./prisma";
 
+// Only the dedicated demo account is eligible for free periodic renewal.
+async function renewDemoQuota(userId:string){
+ const now=new Date();
+ await prisma.user.updateMany({where:{id:userId,email:"demo@educantay.cl",active:true,accountType:"INDIVIDUAL",subscriptionStatus:"ACTIVE",monthlyPriceClp:0,monthlyAiLimit:60,subscriptionEndsAt:new Date("2099-12-31T00:00:00Z"),aiUsageResetAt:{lte:now}},data:{monthlyAiUsed:0,aiUsageResetAt:new Date(now.getTime()+30*86400000)}});
+}
+
 export async function checkAiEntitlement(userId:string){
+ await renewDemoQuota(userId);
  const u=await prisma.user.findUnique({where:{id:userId},select:{active:true,role:true,accountType:true,subscriptionStatus:true,trialEndsAt:true,subscriptionEndsAt:true,monthlyAiLimit:true,monthlyAiUsed:true}});
  if(!u)return{ok:false,error:"Usuario no encontrado"};
  if(!u.active)return{ok:false,error:"Cuenta inactiva."};
@@ -15,6 +22,7 @@ export async function checkAiEntitlement(userId:string){
 }
 
 export async function reserveAiUse(userId:string){
+ await renewDemoQuota(userId);
  const u=await prisma.user.findUnique({where:{id:userId},select:{active:true,role:true,accountType:true,subscriptionStatus:true,trialEndsAt:true,subscriptionEndsAt:true,monthlyAiLimit:true}});
  if(!u)return{ok:false,error:"Usuario no encontrado",reserved:false};
  if(!u.active)return{ok:false,error:"Cuenta inactiva.",reserved:false};
