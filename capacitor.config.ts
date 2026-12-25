@@ -9,7 +9,8 @@ const config = {
     androidScheme: 'https'
   },
   android: {
-    allowMixedContent: false
+    allowMixedContent: false,
+    appendUserAgent: 'EducAntayAndroid/1.0.1'
   }
 };
 
