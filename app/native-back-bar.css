@@ -5,6 +5,9 @@
   z-index: 100;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
   box-sizing: border-box;
   background: #f5f8fc;
   border-bottom: 1px solid #d7e5ef;
@@ -36,3 +39,26 @@
 @media print {
   .educantayNativeBackBar { display: none !important; }
 }
+
+.educantayNativeBackBar .educantayNativeExitButton {
+  min-height: 44px;
+  min-width: 88px;
+  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 750;
+  color: #aa2635;
+  background: #fff;
+  border: 1px solid #e6b6bc;
+  border-radius: 10px;
+}
+.educantayNativeBackBar .educantayNativeExitButton:disabled { opacity: .5; cursor: wait; }
+.educantayNativeBackBar .educantayNativeExitButton:focus-visible {
+  outline: 3px solid #aa2635;
+  outline-offset: 2px;
+}
+.educantayNativeExitError { flex: 1 0 100%; margin: 0; color: #a12632; font-size: 13px; }
