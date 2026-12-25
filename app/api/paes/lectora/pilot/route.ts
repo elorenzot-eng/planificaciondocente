@@ -1,3 +1,4 @@
+import { getInstitutionalExamAccess } from "../../../../../lib/institutional-exam-access";
 import {assertPaesAiAccess,PaesQuotaError} from "../../../../../lib/paes/ai-usage.server";
 import {reserveAiUse,releaseAiUse} from "../../../../../lib/ai-entitlement";
 import { getSession } from "../../../../../lib/auth";
@@ -16,6 +17,9 @@ export const maxDuration = 180;
 let busy = false;
 let lastAttempt = 0;
 export async function POST(request: NextRequest) {
+ const examAccess = await getInstitutionalExamAccess();
+ if (!examAccess.ok) return NextResponse.json({error:examAccess.error},{status:examAccess.status});
+
   if (process.env.PAES_PILOT_ENABLED !== "true")
     return NextResponse.json({ error: "Piloto PAES no habilitado." }, { status: 404 });
   // A valid authenticated session is mandatory: a pilot token alone must never bypass quotas.

@@ -5,6 +5,7 @@ function evaluate(file,names,values,exported){
  const source=read(file).replace(/^import .*;\n/gm,"").replace(/^export /gm,"");
  return new Function(...names,stripTypeScriptTypes(source,{mode:"transform"})+"\nreturn {"+exported.join(",")+"};")(...values);
 }
+const policy=evaluate("lib/institutional-exams.ts",[],[],["canAccessInstitutionalExams","institutionalExamError"]);
 const native=evaluate("lib/native-client.ts",[],[],["isEducAntayAndroidUserAgent"]);
 test("Android identifies the installed application without restricting ordinary Android browsers",()=>{
  assert.equal(native.isEducAntayAndroidUserAgent("Mozilla/5.0 (Android 17) EducAntayAndroid/1.0.1"),true);
@@ -12,19 +13,19 @@ test("Android identifies the installed application without restricting ordinary 
  assert.equal(native.isEducAntayAndroidUserAgent(null),false);
  assert.match(read("app/page.tsx"),/return \(nativeApp\|\|showLogin\|\|isPasswordReset/);
  for(const route of ["ensayos-simce","ensayos-paes","recursos-aprendizaje","ecep-ia","portafolio-evidencias","analitica-institucional"]){
-  assert.match(read("app/"+route+"/layout.tsx"),/await requirePageUser\(\)/);
+  assert.match(read("app/"+route+"/layout.tsx"),/await require(?:PageUser|InstitutionalExamUser)\(\)/);
  }
 });
 test("protected pages redirect visitors without an active session",async()=>{
  let session=null,user=null,redirected=null;
  const {getActiveSessionUser}=evaluate("lib/active-session.ts",["getSession","prisma"],[async()=>session,{user:{findFirst:async({where})=>user?.id===where.id&&user.active?user:null}}],["getActiveSessionUser"]);
- const {requirePageUser}=evaluate("lib/require-page-user.ts",["getActiveSessionUser","redirect"],[getActiveSessionUser,p=>{redirected=p;throw Error("redirect")}],["requirePageUser"]);
+ const {requirePageUser}=evaluate("lib/require-page-user.ts",["getActiveSessionUser","canAccessInstitutionalExams","redirect"],[getActiveSessionUser,policy.canAccessInstitutionalExams,p=>{redirected=p;throw Error("redirect")}],["requirePageUser"]);
  await assert.rejects(requirePageUser());assert.equal(redirected,"/?ingresar=1");
  session={id:"u"}; user={id:"u",active:false}; await assert.rejects(requirePageUser());
  user.active=true;assert.equal((await requirePageUser()).id,"u");
 });
 function harness(overrides={},authenticated=true,failAi=false){
- const user={id:"u",email:"paid@example.invalid",active:true,role:"DOCENTE",accountType:"INDIVIDUAL",subscriptionStatus:"ACTIVE",subscriptionEndsAt:new Date(Date.now()+86400000),trialEndsAt:new Date(Date.now()+86400000),monthlyAiLimit:60,monthlyAiUsed:0,...overrides};
+ const user={id:"u",email:"paid@example.invalid",active:true,role:"DOCENTE",accountType:"INSTITUTIONAL",subscriptionStatus:"ACTIVE",subscriptionEndsAt:new Date(Date.now()+86400000),trialEndsAt:new Date(Date.now()+86400000),monthlyAiLimit:60,monthlyAiUsed:0,...overrides};
  let aiCalls=0;
  const prisma={user:{
   findUnique:async()=>({...user}),
@@ -50,7 +51,7 @@ function harness(overrides={},authenticated=true,failAi=false){
   if(failAi)return Response.json({error:"mocked failure"},{status:502});
   return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify({title:"SIMCE test",activities:[{question:"2+2",options:["1","2","3","4"],correctAnswer:"4",skill:"Números"}]})}}]});
  };
- const {POST}=evaluate("app/api/recursos-aprendizaje/generar/route.ts",["NextResponse","getActiveSessionUser","checkAiEntitlement","reserveAiUse","releaseAiUse","prisma","fetch","process"],[{json:(data,opts)=>Response.json(data,opts)},async()=>authenticated&&user.active?{...user}:null,entitlement.checkAiEntitlement,entitlement.reserveAiUse,entitlement.releaseAiUse,prisma,fakeFetch,{env:{OPENAI_API_KEY:"test-only"}}],["POST"]);
+ const {POST}=evaluate("app/api/recursos-aprendizaje/generar/route.ts",["NextResponse","getActiveSessionUser","canAccessInstitutionalExams","institutionalExamError","checkAiEntitlement","reserveAiUse","releaseAiUse","prisma","fetch","process"],[{json:(data,opts)=>Response.json(data,opts)},async()=>authenticated&&user.active?{...user}:null,policy.canAccessInstitutionalExams,policy.institutionalExamError,entitlement.checkAiEntitlement,entitlement.reserveAiUse,entitlement.releaseAiUse,prisma,fakeFetch,{env:{OPENAI_API_KEY:"test-only"}}],["POST"]);
  const call=(stream=false)=>POST(new Request("https://educantay.invalid/api/recursos-aprendizaje/generar",{method:"POST",headers:{"content-type":"application/json",...(stream?{"x-simce-progress":"ndjson"}:{})},body:JSON.stringify({moduleId:"simce-matematica",grade:"4",difficulty:"Inicial",quantity:1,mode:"Práctica"})}));
  return {user,call,calls:()=>aiCalls};
 }
@@ -60,15 +61,15 @@ test("SIMCE authentication, time limit, quota, reservation and refund",async t=>
   for(const streaming of [false,true])assert.equal((await h.call(streaming)).status,401);
   assert.equal(h.calls(),0);
  });
- await t.test("expired, canceled, trial cap and no subscription denied before any AI use",async()=>{
-  for(const changes of [{subscriptionEndsAt:new Date(0)},{subscriptionStatus:"CANCELED"},{subscriptionStatus:null},{subscriptionStatus:"TRIAL",monthlyAiUsed:5,monthlyAiLimit:60},{subscriptionStatus:"TRIAL",trialEndsAt:new Date(0)},{monthlyAiUsed:60}]){
-   const h=harness(changes);assert.equal((await h.call(true)).status,402);assert.equal(h.calls(),0);
+ await t.test("all individual accounts are denied, including active and trial",async()=>{
+  for(const changes of [{},{subscriptionStatus:"TRIAL",monthlyAiLimit:5},{subscriptionStatus:"PAST_DUE"},{monthlyAiUsed:60}]){
+   const h=harness({accountType:"INDIVIDUAL",...changes});
+   for(const streaming of [false,true]) assert.equal((await h.call(streaming)).status,403);
+   assert.equal(h.calls(),0);assert.equal(h.user.monthlyAiUsed,changes.monthlyAiUsed||0);
   }
  });
- await t.test("active and trial accounts consume exactly one generation",async()=>{
-  for(const changes of [{},{subscriptionStatus:"TRIAL",monthlyAiLimit:5}]){
-   const h=harness(changes);assert.equal((await h.call()).status,200);assert.equal(h.user.monthlyAiUsed,1);assert.equal(h.calls(),1);
-  }
+ await t.test("institutional account can generate and increments once",async()=>{
+  const h=harness();assert.equal((await h.call()).status,200);assert.equal(h.user.monthlyAiUsed,1);assert.equal(h.calls(),1);
  });
  await t.test("concurrent requests cannot consume the same last credit",async()=>{
   const h=harness({monthlyAiUsed:59});

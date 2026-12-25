@@ -1,3 +1,4 @@
+import { getInstitutionalExamAccess } from "../../../../../lib/institutional-exam-access";
 import {NextRequest,NextResponse} from "next/server";
 import {validateHistoryExam,type HistoryExam} from "../../../../../lib/paes/historia";
 import {createHistoryPrint} from "../../../../../lib/paes/historia-print";
@@ -15,6 +16,9 @@ import {INTERNAL_65_MATRIX} from "../../../../../lib/paes/lectora-65-internal.se
 import {createLectoraPrintableHtml} from "../../../../../lib/paes/lectora-print";
 export const dynamic="force-dynamic";
 export async function GET(request:NextRequest){
+ const examAccess = await getInstitutionalExamAccess();
+ if (!examAccess.ok) return NextResponse.json({error:examAccess.error},{status:examAccess.status});
+
  const version=new URL(request.url).searchParams.get("version");
  const respond=(data:{title:string;studentHtml:string;teacherHtml:string;exam?:ScienceExam})=>{
   if(version==="estudiante"||version==="profesor"){

@@ -1,4 +1,5 @@
 import "./globals.css";
+import "./native-back-bar.css";
 import NativeAwareYanay from "../components/NativeAwareYanay";
 
 const structuredData = {

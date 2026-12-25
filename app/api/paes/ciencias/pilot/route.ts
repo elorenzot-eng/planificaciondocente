@@ -1,3 +1,4 @@
+import { getInstitutionalExamAccess } from "../../../../../lib/institutional-exam-access";
 import {assertPaesAiAccess,chargeCompletedPaes,PaesQuotaError} from "../../../../../lib/paes/ai-usage.server";
 import {getSession} from "../../../../../lib/auth";
 import {NextRequest,NextResponse} from "next/server";
@@ -9,6 +10,9 @@ import {SCIENCE_FULL_CONFIG,validateScienceFull} from "../../../../../lib/paes/c
 import {createSciencePrint} from "../../../../../lib/paes/ciencias-print";
 export const runtime="nodejs";export const dynamic="force-dynamic";export const maxDuration=120;
 export async function POST(request:NextRequest){
+ const examAccess = await getInstitutionalExamAccess();
+ if (!examAccess.ok) return NextResponse.json({error:examAccess.error},{status:examAccess.status});
+
  if(process.env.PAES_PILOT_ENABLED!=="true")return NextResponse.json({error:"Piloto no habilitado."},{status:404});
  const session=await getSession();if(!session||typeof session.id!=="string")return NextResponse.json({error:"Inicia sesión para generar el ensayo."},{status:403});
  let body:{elective?:ScienceSubject;difficulty?:string;jobId?:string;full?:boolean};
