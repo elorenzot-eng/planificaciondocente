@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getActiveSessionUser } from "../../../../lib/active-session";
 import { createUnifiedAnswerSheet, type ExamFamily, type ExamSubject } from "../../../../lib/unified-answer-sheet";
 import { renderUnifiedAnswerSvg } from "../../../../lib/unified-answer-svg";
 
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
  * This endpoint generates blank templates; it does not expose student information.
  */
 export async function GET(request:NextRequest){
+ if (!await getActiveSessionUser()) return NextResponse.json({error:"Debes iniciar sesión."},{status:401});
  const q=request.nextUrl.searchParams;
  const family=q.get("family"),subject=q.get("subject");
  const total=Number(q.get("questions")),page=Number(q.get("page")??"1");

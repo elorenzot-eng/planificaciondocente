@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSession } from "../../../../lib/auth";
+import { getActiveSessionUser } from "../../../../lib/active-session";
+import { checkAiEntitlement, reserveAiUse, releaseAiUse } from "../../../../lib/ai-entitlement";
 import { prisma } from "../../../../lib/prisma";
 
 function normalizeSimceAnswers(result: any): boolean {
@@ -33,12 +34,8 @@ function normalizeSimceAnswers(result: any): boolean {
 }
 
 const allowed = ["simce-lectura","simce-matematica"] as const;
-async function generateResource(request: Request, onProgress: (completed: number, total: number) => void = () => {}) {
-  const session = await getSession();
-  if (!session?.id) return NextResponse.json({ error: "Debes iniciar sesión." }, { status: 401 });
-  const account = await prisma.user.findUnique({ where: { id: String(session.id) }, select: { id: true, role: true, active: true, monthlyAiLimit: true, monthlyAiUsed: true } });
-  if (!account?.active) return NextResponse.json({ error: "Cuenta inactiva." }, { status: 403 });
-  if (account.role !== "SUPERADMIN" && account.monthlyAiLimit !== null && account.monthlyAiUsed >= account.monthlyAiLimit) return NextResponse.json({ error: "Límite de generaciones IA alcanzado." }, { status: 429 });
+type ActiveAccount = NonNullable<Awaited<ReturnType<typeof getActiveSessionUser>>>;
+async function generateResource(request: Request, account: ActiveAccount, onProgress: (completed: number, total: number) => void = () => {}) {
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Solicitud inválida." }, { status: 400 }); }
   const moduleId = String(body.moduleId || "");
@@ -71,7 +68,21 @@ async function generateResource(request: Request, onProgress: (completed: number
     "CALIDAD DE ÍTEMS SIMCE: generar exclusivamente selección múltiple A/B/C/D para permitir corrección automática. Los distractores deben representar errores plausibles (confusión de datos, inferencia incorrecta, procedimiento incompleto, lectura errónea de gráficos), no respuestas absurdas. Para cada activity agrega itemType ('seleccion_multiple'), distractorRationales como objeto opcional por alternativa incorrecta, explanation con fundamento comprobable. En specificationTable incluye además itemType y evidence cuando aplique. La dificultad es cualitativa; no asignar puntajes oficiales SIMCE ni inferir escala psicométrica.",
     "Si el módulo es SIMCE, incluye specificationTable como arreglo con una fila por ítem: {number:number, curricularAxis:string, learningObjective:string, skill:string, difficulty:string, points:number, correctAnswer:string}. Los números deben coincidir con activities; asigna 1 punto por ítem. Distribuye habilidades/ejes y complejidades de manera equilibrada, coherente con el currículum del nivel solicitado. No inventes códigos OA oficiales; si no hay OA proporcionado utiliza descripciones curriculares revisables.",
   ].join("\n");
-  const prompt = JSON.stringify({moduleId,grade,difficulty,oa:oa || "OA por definir y validar por docente",quantity,mode,specification});
+  const entitlement = await reserveAiUse(account.id);
+  if (!entitlement.ok) return NextResponse.json({error:entitlement.error},{status:402});
+  // The legacy institutional SIMCE counter remains enforced, while individuals use
+  // the same atomic subscription/quota reservation as the other AI modules.
+  let institutionalReserved = false;
+  if (!entitlement.reserved) {
+    const claimed = await prisma.user.updateMany({
+      where: { id: account.id, active: true, accountType: account.accountType, role: account.role,
+        ...(account.role !== "SUPERADMIN" && account.monthlyAiLimit !== null ? {monthlyAiUsed:{lt:account.monthlyAiLimit}} : {}) },
+      data: {monthlyAiUsed:{increment:1}}
+    });
+    if (claimed.count !== 1) return NextResponse.json({error:"Límite de generaciones IA alcanzado o cuenta inactiva."},{status:402});
+    institutionalReserved = true;
+  }
+  let succeeded = false;
   try {
     // Generar ensayos SIMCE en lotes pequeños para evitar respuestas truncadas.
     // Cada lote se valida antes de unirlo; no se cobra una generación si falla.
@@ -215,25 +226,35 @@ async function generateResource(request: Request, onProgress: (completed: number
         }
       }
     }
-    const charged = await prisma.user.updateMany({ where: { id: account.id, active: true, ...(account.role !== "SUPERADMIN" && account.monthlyAiLimit !== null ? { monthlyAiUsed: { lt: account.monthlyAiLimit } } : {}) }, data: { monthlyAiUsed: { increment: 1 } } });
-    if (!charged.count) return NextResponse.json({ error: "Límite de generaciones IA alcanzado." }, { status: 429 });
+    succeeded = true;
     return NextResponse.json({resource:result,grade,moduleId,notice:"Borrador generado con IA. Revisión docente obligatoria antes de utilizar."});
   } catch (error) {
     console.error("Learning resource generation failure",error instanceof Error ? error.message : String(error));
     return NextResponse.json({error:"No se pudo completar el recurso. Intenta nuevamente o selecciona menos actividades."},{status:502});
+  } finally {
+    if (!succeeded) {
+      if (entitlement.reserved) await releaseAiUse(account.id).catch(error=>console.error("SIMCE quota release failed",error));
+      else if (institutionalReserved) await prisma.user.updateMany({where:{id:account.id,monthlyAiUsed:{gt:0}},data:{monthlyAiUsed:{decrement:1}}}).catch(error=>console.error("SIMCE institutional quota release failed",error));
+    }
   }
 }
 
 export async function POST(request: Request) {
+  const account = await getActiveSessionUser();
+  if (!account) return NextResponse.json({error:"Debes iniciar sesión."},{status:401});
+  const access = await checkAiEntitlement(account.id);
+  if (!access.ok) return NextResponse.json({error:access.error},{status:402});
+  if (account.accountType !== "INDIVIDUAL" && account.role !== "SUPERADMIN" && account.monthlyAiLimit !== null && account.monthlyAiUsed >= account.monthlyAiLimit)
+    return NextResponse.json({error:"Límite de generaciones IA alcanzado."},{status:402});
   if (request.headers.get("x-simce-progress") !== "ndjson") {
-    return generateResource(request);
+    return generateResource(request,account);
   }
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const emit = (event: Record<string, unknown>) => controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
       try {
-        const response = await generateResource(request, (completed, total) => {
+        const response = await generateResource(request, account, (completed, total) => {
           // Validated questions, not elapsed-time estimates.
           emit({type:"progress",completed,total,percent:Math.min(99,Math.floor(completed / total * 100))});
         });

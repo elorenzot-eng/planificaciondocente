@@ -2,11 +2,13 @@ import {NextResponse} from "next/server";
 import crypto from "node:crypto";
 import {getSession} from "../../../lib/auth";
 import {prisma} from "../../../lib/prisma";
+import {isEducAntayAndroidUserAgent} from "../../../lib/native-client";
 const API=process.env.FLOW_API_URL||"https://sandbox.flow.cl/api";
 function sign(p:Record<string,string>){return crypto.createHmac("sha256",process.env.FLOW_SECRET_KEY||"").update(Object.keys(p).sort().map(k=>k+p[k]).join("")).digest("hex")}
-export async function POST(){
+export async function POST(request:Request){
+ if(isEducAntayAndroidUserAgent(request.headers.get("user-agent")))return NextResponse.json({error:"El pago no está habilitado en la aplicación Android."},{status:403});
  const s=await getSession();if(!s?.id)return NextResponse.json({error:"No autorizado"},{status:401});
- const u=await prisma.user.findUnique({where:{id:String(s.id)}});if(!u||u.accountType!=="INDIVIDUAL")return NextResponse.json({error:"Cuenta no habilitada"},{status:403});
+ const u=await prisma.user.findUnique({where:{id:String(s.id)}});if(!u?.active||u.accountType!=="INDIVIDUAL")return NextResponse.json({error:"Cuenta no habilitada"},{status:403});
  if(!process.env.FLOW_API_KEY||!process.env.FLOW_SECRET_KEY)return NextResponse.json({error:"Flow no configurado"},{status:503});
  const base=process.env.APP_URL||"https://educantay.cl";
  const commerceOrder="EDU-"+u.id+"-"+Date.now();

@@ -90,7 +90,11 @@ export default function RecursosAprendizajePage() {
         if (!response.ok) throw new Error(data.error || "Error de generación");
         setResource(data.resource);setAnswers({});
       } else {
-        if (!response.ok || !response.body) throw new Error("No se pudo iniciar la generación SIMCE");
+        if (!response.ok) {
+          const detail=await response.json().catch(()=>({}));
+          throw new Error(detail.error || "No se pudo iniciar la generación SIMCE");
+        }
+        if (!response.body) throw new Error("No se pudo iniciar la generación SIMCE");
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let pending = "";
