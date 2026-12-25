@@ -19,7 +19,7 @@ export default function ExamShowcase() {
   return (
     <section id="ensayos" className="examShowcase" aria-labelledby="examShowcase-title">
       <h2 id="examShowcase-title">Ensayos SIMCE y PAES con IA</h2>
-      <p className="examShowcase-intro">Prepara a tus estudiantes con ensayos por nivel y prueba, hojas de respuestas, herramientas de corrección y análisis de resultados.</p>
+      <p className="examShowcase-intro">Exclusivos de los planes institucionales: prepara a tus estudiantes con ensayos por nivel y prueba, hojas de respuestas, herramientas de corrección y análisis de resultados.</p>
       <div className="examShowcase-grid">
         <article className="examShowcase-card examShowcase-simce">
           <h3>Ensayos SIMCE</h3>

@@ -1,3 +1,4 @@
+import { getInstitutionalExamAccess } from "../../../../lib/institutional-exam-access";
 import {chargeCompletedPaes,PaesQuotaError} from "../../../../lib/paes/ai-usage.server";
 import {NextRequest,NextResponse} from "next/server";
 import {HISTORY_CONFIG,validateHistoryExam,type HistoryExam} from "../../../../lib/paes/historia";
@@ -14,12 +15,18 @@ import {INTERNAL_65_MATRIX} from "../../../../lib/paes/lectora-65-internal.serve
 import type {LectoraExam} from "../../../../lib/paes/lectora";
 export const runtime="nodejs";export const dynamic="force-dynamic";
 export async function GET(){
+ const examAccess = await getInstitutionalExamAccess();
+ if (!examAccess.ok) return NextResponse.json({error:examAccess.error},{status:examAccess.status});
+
  const session=await getSession(),userId=session?.id;
  if(typeof userId!=="string")return NextResponse.json({error:"Acceso denegado."},{status:401});
  const records=await prisma.savedPaesExam.findMany({where:{userId},orderBy:{createdAt:"desc"},select:{id:true,title:true,examType:true,createdAt:true}});
  return NextResponse.json({items:records},{headers:{"Cache-Control":"no-store"}});
 }
 export async function POST(request:NextRequest){
+ const examAccess = await getInstitutionalExamAccess();
+ if (!examAccess.ok) return NextResponse.json({error:examAccess.error},{status:examAccess.status});
+
  const session=await getSession(),userId=session?.id;
  if(typeof userId!=="string")return NextResponse.json({error:"Acceso denegado."},{status:401});
  let body:{jobId?:string};try{body=await request.json();}catch{return NextResponse.json({error:"JSON inválido."},{status:400});}
@@ -72,6 +79,9 @@ export async function POST(request:NextRequest){
  return NextResponse.json({savedId:saved.id});
 }
 export async function DELETE(request:NextRequest){
+ const examAccess = await getInstitutionalExamAccess();
+ if (!examAccess.ok) return NextResponse.json({error:examAccess.error},{status:examAccess.status});
+
  const session=await getSession(),userId=session?.id;
  if(typeof userId!=="string")return NextResponse.json({error:"Acceso denegado."},{status:401});
  const id=new URL(request.url).searchParams.get("id");

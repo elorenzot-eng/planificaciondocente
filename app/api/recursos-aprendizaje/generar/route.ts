@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getActiveSessionUser } from "../../../../lib/active-session";
+import { canAccessInstitutionalExams, institutionalExamError } from "../../../../lib/institutional-exams";
 import { checkAiEntitlement, reserveAiUse, releaseAiUse } from "../../../../lib/ai-entitlement";
 import { prisma } from "../../../../lib/prisma";
 
@@ -242,6 +243,7 @@ async function generateResource(request: Request, account: ActiveAccount, onProg
 export async function POST(request: Request) {
   const account = await getActiveSessionUser();
   if (!account) return NextResponse.json({error:"Debes iniciar sesión."},{status:401});
+  if (!canAccessInstitutionalExams(account)) return NextResponse.json({error:institutionalExamError},{status:403});
   const access = await checkAiEntitlement(account.id);
   if (!access.ok) return NextResponse.json({error:access.error},{status:402});
   if (account.accountType !== "INDIVIDUAL" && account.role !== "SUPERADMIN" && account.monthlyAiLimit !== null && account.monthlyAiUsed >= account.monthlyAiLimit)

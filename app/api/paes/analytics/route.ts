@@ -1,3 +1,4 @@
+import { getInstitutionalExamAccess } from "../../../../lib/institutional-exam-access";
 import {NextResponse} from "next/server";
 import {getSession} from "../../../../lib/auth";
 import {prisma} from "../../../../lib/prisma";
@@ -5,6 +6,9 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const PAES=["PAES","ENSAYOS_PAES"];
 export async function GET(request:Request){
+ const examAccess = await getInstitutionalExamAccess();
+ if (!examAccess.ok) return NextResponse.json({error:examAccess.error},{status:examAccess.status});
+
  const session=await getSession();
  if(!session||typeof session.id!=="string")return NextResponse.json({error:"Inicia sesión."},{status:401});
  const user=await prisma.user.findUnique({where:{id:session.id},select:{schoolId:true,role:true,active:true}});

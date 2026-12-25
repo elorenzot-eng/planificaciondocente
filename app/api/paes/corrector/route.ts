@@ -1,9 +1,13 @@
+import { getInstitutionalExamAccess } from "../../../../lib/institutional-exam-access";
 import {demreReferenceScore} from "../../../../lib/paes/demre-reference-score";
 import {NextRequest,NextResponse} from "next/server";
 import {getSession} from "../../../../lib/auth";
 import {prisma} from "../../../../lib/prisma";
 export const dynamic="force-dynamic";
 export async function POST(req:NextRequest){
+ const examAccess = await getInstitutionalExamAccess();
+ if (!examAccess.ok) return NextResponse.json({error:examAccess.error},{status:examAccess.status});
+
  const session=await getSession();
  if(typeof session?.id!=="string")return NextResponse.json({error:"Acceso denegado"},{status:401});
  let body:any;try{body=await req.json()}catch{return NextResponse.json({error:"Solicitud inválida"},{status:400})}

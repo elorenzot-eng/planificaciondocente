@@ -1,3 +1,4 @@
+import { getInstitutionalExamAccess } from "../../../../../lib/institutional-exam-access";
 import {assertPaesAiAccess,chargeCompletedPaes,PaesQuotaError} from "../../../../../lib/paes/ai-usage.server";
 import { getSession } from "../../../../../lib/auth";
 import { NextRequest, NextResponse } from "next/server";
@@ -18,6 +19,9 @@ function authorized(provided: string | null, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 export async function POST(request: NextRequest) {
+ const examAccess = await getInstitutionalExamAccess();
+ if (!examAccess.ok) return NextResponse.json({error:examAccess.error},{status:examAccess.status});
+
   if (process.env.PAES_PILOT_ENABLED !== "true")
     return NextResponse.json({ error: "Piloto deshabilitado." }, { status: 404 });
   const session=await getSession();

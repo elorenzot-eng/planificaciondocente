@@ -1,3 +1,4 @@
+import { getInstitutionalExamAccess } from "../../../../../lib/institutional-exam-access";
 import {assertPaesAiAccess,chargeCompletedPaes,PaesQuotaError} from "../../../../../lib/paes/ai-usage.server";
 import { getSession } from "../../../../../lib/auth";
 import { NextRequest,NextResponse } from "next/server";
@@ -13,6 +14,9 @@ export const dynamic="force-dynamic";
 export const maxDuration=120;
 function authorized(given:string|null,expected:string){if(!given||expected.length<32)return false;const a=Buffer.from(given),b=Buffer.from(expected);return a.length===b.length&&timingSafeEqual(a,b);}
 export async function POST(request:NextRequest){
+ const examAccess = await getInstitutionalExamAccess();
+ if (!examAccess.ok) return NextResponse.json({error:examAccess.error},{status:examAccess.status});
+
  if(process.env.PAES_PILOT_ENABLED!=="true")return NextResponse.json({error:"Piloto no habilitado."},{status:404});
  const session=await getSession();
  if(!session && !authorized(request.headers.get("x-paes-pilot-token"),process.env.PAES_PILOT_TOKEN||""))return NextResponse.json({error:"Acceso denegado."},{status:403});
