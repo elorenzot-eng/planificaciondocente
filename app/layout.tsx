@@ -11,7 +11,7 @@ const structuredData = {
       url: "https://educantay.cl/",
       name: "Educantay",
       inLanguage: "es-CL",
-      description: "Espacio de trabajo docente para planificar, evaluar y crear materiales educativos con IA, alineados al Currículum Nacional de Chile."
+      description: "Planificación anual y clase a clase, evaluaciones y material pedagógico con IA para docentes de Chile."
     },
     {
       "@type": "SoftwareApplication",
@@ -21,7 +21,7 @@ const structuredData = {
       applicationCategory: "EducationalApplication",
       operatingSystem: "Web",
       inLanguage: "es-CL",
-      description: "Plataforma para docentes de Chile con planificación, evaluaciones, rúbricas y material educativo asistido por inteligencia artificial.",
+      description: "Plataforma educativa de Chile para planificación anual y clase a clase, evaluaciones con dificultad personalizable y material pedagógico asistido por IA.",
       offers: {
         "@type": "Offer",
         price: "9990",
@@ -36,15 +36,15 @@ export const metadata = {
   metadataBase: new URL("https://educantay.cl"),
   icons: { icon: [{url:"/icon.svg?v=2",type:"image/svg+xml",sizes:"any"}], shortcut:"/icon.svg?v=2", apple:"/icon.svg?v=2" },
   title: {
-    default: "Planificación Docente con IA en Chile | EducAntay",
+    default: "Planificación docente y evaluaciones con IA en Chile | EducAntay",
     template: "%s | EducAntay",
   },
-  description: "Crea planificaciones docentes, evaluaciones, rúbricas y material educativo con IA, alineados al Currículum Nacional de Chile. Prueba gratis EducAntay.",
+  description: "Planifica el año escolar y cada clase, crea evaluaciones con IA y material pedagógico alineado al Currículum Nacional de Chile. Prueba EducAntay gratis.",
   keywords: ["planificación docente","planificaciones docentes Chile","IA para docentes","evaluaciones docentes","material educativo","currículum nacional Chile","objetivos de aprendizaje","Educantay"],
   alternates: { canonical: "/" },
   openGraph: {
-    title: "Planificación Docente con IA en Chile | EducAntay",
-    description: "Planifica, evalúa y crea materiales educativos en minutos, alineados al Currículum Nacional de Chile.",
+    title: "Planificación docente y evaluaciones con IA en Chile | EducAntay",
+    description: "Planificación anual, clases, evaluaciones con dificultad personalizable y material pedagógico para docentes de Chile.",
     url: "https://educantay.cl",
     siteName: "EducAntay",
     locale: "es_CL",
