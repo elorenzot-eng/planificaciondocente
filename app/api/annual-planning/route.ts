@@ -1,7 +1,7 @@
 import {NextResponse} from "next/server";
 import {prisma} from "../../../lib/prisma";
 import {getActiveSessionUser} from "../../../lib/active-session";
-import {annualSessions,buildAnnualPlan,validateAnnualInput,validateAnnualLesson,verifiedAnnualUnits,tpAnnualObjectives,annualLessonContext,type AnnualPlanWithLessons} from "../../../lib/annual-planning";
+import {annualSessions,buildAnnualPlan,validateAnnualInput,validateAnnualLesson,verifiedAnnualObjectives,verifiedAnnualUnits,tpAnnualObjectives,annualLessonContext,type AnnualPlanWithLessons} from "../../../lib/annual-planning";
 import {reserveAiUse,releaseAiUse} from "../../../lib/ai-entitlement";
 import {Prisma} from "@prisma/client";
 import {tpModules} from "../../../lib/tp-curriculum";
@@ -35,7 +35,7 @@ export async function GET(req:Request){
  if(level&&subject){
   const tp=tpModules.find(m=>m.level===level&&tpSubject(m)===subject);if(tp)return json(await annualTpCatalog(tp));
   const [objectives,units]=await Promise.all([prisma.learningObjective.findMany({where:{level,subject},select:{id:true,code:true,text:true},orderBy:{code:"asc"}}),prisma.curriculumUnit.findMany({where:{level,subject,active:true},select:{id:true,number:true,title:true,objectives:{select:{objectiveId:true}}},orderBy:{number:"asc"}})]);
-  return json({objectives,units:verifiedAnnualUnits(level,subject,objectives,units.map(u=>({id:u.id,number:u.number,title:u.title,objectiveIds:u.objectives.map(o=>o.objectiveId)})))});
+  return json({objectives:verifiedAnnualObjectives(level,subject,objectives),units:verifiedAnnualUnits(level,subject,objectives,units.map(u=>({id:u.id,number:u.number,title:u.title,objectiveIds:u.objectives.map(o=>o.objectiveId)})))});
  }
  const [catalog,plans]=await Promise.all([prisma.learningObjective.findMany({where:{subject:{not:null}},distinct:["level","subject"],select:{level:true,subject:true},orderBy:[{level:"asc"},{subject:"asc"}]}),canGenerate?prisma.annualPlan.findMany({where:{userId:u.id},select:{id:true,title:true,content:true,updatedAt:true},orderBy:{updatedAt:"desc"},take:100}):Promise.resolve([])]);
  return json({catalog:[...catalog,...tpCatalog],plans,canGenerate,accessMessage:canGenerate?null:"Puedes consultar el catálogo curricular. Para generar o guardar planificaciones necesitas una licencia o prueba vigente."});
@@ -47,7 +47,7 @@ export async function POST(req:Request){
  if(input.level.endsWith("Medio TP")&&!tpModule)return json({error:"Módulo TP no disponible en el catálogo."},400);
  const [dbObjectives,dbUnits]=await Promise.all([prisma.learningObjective.findMany({where:{level:input.level,subject:input.subject},select:{id:true,code:true,text:true,sourceUrl:true},orderBy:[{code:"asc"},{id:"asc"}]}),prisma.curriculumUnit.findMany({where:{level:input.level,subject:input.subject,active:true},select:{id:true,number:true,title:true,objectives:{select:{objectiveId:true}}},orderBy:{number:"asc"}})]);
  const tpData=tpModule?await annualTpCatalog(tpModule):null;
- const objectives=tpData?tpData.objectives:dbObjectives;
+ const objectives=tpData?tpData.objectives:verifiedAnnualObjectives(input.level,input.subject,dbObjectives);
  const units=tpData?tpData.units:verifiedAnnualUnits(input.level,input.subject,objectives,dbUnits.map(u=>({id:u.id,number:u.number,title:u.title,objectiveIds:u.objectives.map(o=>o.objectiveId)})));
  let plan;try{plan=buildAnnualPlan(input,objectives,units);}catch(e){return json({error:e instanceof Error?e.message:"No se pudo calcular el plan"},400);}
  if(body.action==="preview")return json({plan});

@@ -57,3 +57,18 @@ test('all 40 TP modules resolve exact seeded descriptions and expected-learning 
   assert.ok(resolved.every(o=>o.text&&o.learningOutcomes.length),m.code);
  }
 });
+
+
+test('Música 1° Medio: 38 weekly 90-minute sessions follow the verified MINEDUC unit durations and OA',async()=>{
+ const {validateAnnualInput,buildAnnualPlan,verifiedAnnualUnits,verifiedAnnualObjectives,annualSessions}=await load();
+ const seed=require('../scripts/catalogs/oa-1-2-medio.cjs').find(b=>b.level==='1° Medio'&&b.subject==='Música');
+ const official=require('../scripts/catalogs/units-1-2-medio-verified.cjs').filter(u=>u.level==='1° Medio'&&u.subject==='Música');
+ const objectives=seed.objectives.map(([code,text],i)=>({id:'o'+(i+1),code,text}));
+ assert.deepEqual(verifiedAnnualObjectives('1° Medio','Música',objectives.map(o=>({...o,text:'legacy'}))).map(o=>o.text),objectives.map(o=>o.text));
+ assert.equal(objectives.length,7);assert.match(objectives[3].text,/voces/);assert.match(objectives[4].text,/improvisar/);
+ const units=verifiedAnnualUnits('1° Medio','Música',objectives,official.map(u=>({number:u.number,id:'u'+u.number,title:u.title,objectiveIds:[]})));
+ const plan=buildAnnualPlan(validateAnnualInput({...raw,level:'1° Medio',subject:'Música',calendarWeeks:40,excludedWeeks:[18,19],reserveWeeks:0,hoursPerWeek:2,sessionMinutes:90,dua:['compromiso','representacion','accion']}),objectives,units);
+ const sessions=annualSessions(plan);assert.equal(plan.teachingWeeks,38);assert.equal(plan.teachingHours,76);assert.equal(plan.objectiveCount,7);assert.equal(plan.unlinkedCount,0);assert.deepEqual(plan.units.map(u=>u.hours),[20,18,20,18]);assert.equal(sessions.length,38);assert.ok(sessions.every(s=>s.minutes===90&&s.segments.length===1));assert.deepEqual(units.map(u=>u.objectiveIds),[['o1','o3','o7'],['o2','o4','o5','o6','o7'],['o1','o2','o3','o5','o7'],['o1','o4','o5','o6','o7']]);assert.deepEqual(units.map(u=>sessions.filter(s=>s.segments[0].unitId===u.id).length),[10,9,10,9]);assert.ok(sessions.every(s=>![18,19].includes(s.week)));
+ const explicit=buildAnnualPlan({...plan.input,selectedUnitIds:units.map(u=>u.id),selectedObjectiveIds:objectives.map(o=>o.id)},objectives,units);assert.deepEqual(explicit.units.map(u=>u.hours),[20,18,20,18]);
+ const selected=buildAnnualPlan({...plan.input,selectedUnitIds:['u1'],selectedObjectiveIds:['o1']},objectives,units);assert.equal(annualSessions(selected).length,38);assert.equal(selected.objectiveCount,1);assert.equal(selected.units[0].hours,76);
+});
