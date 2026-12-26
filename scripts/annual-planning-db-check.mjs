@@ -35,7 +35,8 @@ try{
  if(process.env.ANNUAL_BROWSER_TEST==='1'){
    const {chromium}=await import('playwright');const browser=await chromium.launch({headless:true});
    try{const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});await context.addCookies([{name:'pd_session',value:ca.slice('pd_session='.length),url:'http://127.0.0.1:3100'}]);const page=await context.newPage();await page.goto('http://127.0.0.1:3100/');
-   await page.getByRole('button',{name:/Planificación Anual Inteligente/}).click({timeout:90000});
+   await page.getByRole('button',{name:/Planificación Anual Inteligente/}).first().click({timeout:90000});
+   await page.locator('.annualPlanning').waitFor({state:'visible',timeout:15000}).catch(async error=>{console.error('Annual UI did not render:',{url:page.url(),body:(await page.locator('body').innerText()).slice(0,2500)});throw error;});
    await page.getByLabel('Nivel',{exact:true}).selectOption({label:real.level});await page.getByLabel('Asignatura',{exact:true}).selectOption({label:real.subject});await page.getByLabel('Curso o sección (opcional)').fill('4° A - prueba UI');
    await page.getByRole('button',{name:'18',exact:true}).click();await page.getByRole('button',{name:'19',exact:true}).click();
    await page.getByRole('button',{name:'Generar distribución anual'}).click();await page.locator('.annualMetrics').waitFor();assert.match(await page.locator('.annualMetrics').innerText(),/216/);assert.match(await page.locator('.annualMetrics').innerText(),/27/);
