@@ -38,6 +38,7 @@ export function buildAnnualPlan(input:AnnualInput,objectives:Objective[],units:U
  const excludedDates=new Set(input.excludedDates||[]);
  for(let i=0;i<input.calendarWeeks;i++){const monday=base+i*7*DAY;let excludedDays=0;for(let d=0;d<5;d++){if(excludedDates.has(new Date(monday+d*DAY).toISOString().slice(0,10)))excludedDays++;}if(excludedDays===5)calendarExclusions.add(i+1);}
  const teachingWeeks=input.calendarWeeks-calendarExclusions.size-input.reserveWeeks;
+ if(teachingWeeks<1)throw new Error("El calendario debe conservar al menos una semana lectiva después de las exclusiones y reserva.");
  const teachingHours=teachingWeeks*input.hoursPerWeek, minimum=groups.reduce((sum,u)=>sum+u.objectiveIds.length,0);
  if(teachingHours<minimum)throw new Error(`Horas insuficientes: se requieren al menos ${minimum} horas para asignar una a cada OA por unidad. Ajusta semanas, horas o reserva.`);
  const remaining=teachingHours-minimum;
