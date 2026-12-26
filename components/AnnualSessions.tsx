@@ -1,0 +1,46 @@
+"use client";
+import {useEffect,useRef,useState} from "react";
+import {annualSessions,type AnnualPlanWithLessons,type AnnualLesson,type AnnualSession} from "../lib/annual-planning";
+type Props={plan:AnnualPlanWithLessons;planId:string|null;unitFilter:string;setUnitFilter:(value:string)=>void;onBusy:(v:boolean)=>void;blocked:boolean;onLesson:(id:string,lesson:AnnualLesson)=>void};
+export default function AnnualSessions({plan,planId,unitFilter,setUnitFilter,onBusy,blocked,onLesson}:Props){
+ const sessions=annualSessions(plan),visible=sessions.filter(s=>!unitFilter||s.segments.some(p=>p.unitId===unitFilter));
+ const lessons=plan.lessons||{},completed=sessions.filter(s=>lessons[s.id]).length;
+ const [running,setRunning]=useState(false),[status,setStatus]=useState(""),[error,setError]=useState(""),[page,setPage]=useState(0);
+ const stop=useRef(false),lock=useRef(false),mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;stop.current=true}},[]);
+ useEffect(()=>{setPage(0)},[unitFilter,planId]);
+ async function generate(target:AnnualSession[]){
+  if(!planId||lock.current||blocked)return;
+  const pending=target.filter(s=>!lessons[s.id]);if(!pending.length)return;
+  if(pending.length>1&&!window.confirm("Generar "+pending.length+" sesiones pendientes. Cada sesión IA utiliza una generación de tu cupo si corresponde. Puedes detener y continuar más adelante. ¿Continuar?"))return;
+  lock.current=true;stop.current=false;setRunning(true);onBusy(true);setError("");let done=0;
+  try{for(const session of pending){if(stop.current)break;setStatus("Generando sesión "+session.number+" · "+(done+1)+" de "+pending.length);
+    const r=await fetch("/api/annual-planning",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"generate-session",id:planId,sessionId:session.id})});
+    const data=await r.json();if(!r.ok)throw new Error(data.error||"No se pudo generar la sesión");
+    if(mounted.current)onLesson(session.id,data.lesson);done++;
+  }if(mounted.current)setStatus(done+" sesiones guardadas. "+(stop.current?"Proceso detenido; puedes continuar después.":"Generación finalizada."));
+  }catch(e){if(mounted.current){setError(e instanceof Error?e.message:"No se pudo generar la sesión");setStatus(done+" sesiones nuevas guardadas. Puedes continuar desde las pendientes.");}}
+  finally{lock.current=false;if(mounted.current){setRunning(false);onBusy(false);}}
+ }
+ async function download(){
+  try{const x=await import("xlsx"),wb=x.utils.book_new(),rows=[["Sesión","Semana","Minutos","Unidad","OA","Título","Objetivo","Indicadores","Inicio","Desarrollo","Cierre","Recursos","Evaluación","DUA","Evidencia","Ticket de salida"]];
+  for(const s of visible){const l=lessons[s.id];if(!l)continue;const moment=(m:AnnualLesson["inicio"])=>m.minutos+" min · Docente: "+m.actividadesDocente+" · Estudiantes: "+m.actividadesEstudiantes;rows.push([String(s.number),String(s.week),String(s.minutes),s.segments.map(p=>p.title).join(" / "),s.segments.flatMap(p=>p.objectives.map(o=>o.code)).join(", "),l.titulo,l.objetivoClase,l.indicadores.join("; "),moment(l.inicio),moment(l.desarrollo),moment(l.cierre),l.recursos.join("; "),l.evaluacionFormativa,l.dua.join("; "),l.evidencia,l.ticketSalida]);}
+  x.utils.book_append_sheet(wb,x.utils.aoa_to_sheet(rows),"Clases");x.writeFile(wb,"EducAntay_Clases_"+plan.input.year+".xlsx");
+  }catch{setError("No se pudo descargar las clases.")}
+ }
+ function printLessons(){
+  const popup=window.open("","_blank");if(!popup){setError("Permite ventanas emergentes para imprimir las clases.");return;}
+  const doc=popup.document;doc.title="EducAntay · Planificaciones clase a clase";
+  const style=doc.createElement("style");style.textContent="body{font:14px system-ui;margin:26px;color:#182230}section{break-after:page}section:last-child{break-after:auto}h1{font-size:20px}h2{font-size:16px}p{white-space:pre-wrap}";doc.head.append(style);
+  for(const s of visible){const l=lessons[s.id];if(!l)continue;const section=doc.createElement("section");const add=(tag:string,v:string)=>{const el=doc.createElement(tag);el.textContent=v;section.append(el);};add("h1","EducAntay · Sesión "+s.number+" · "+l.titulo);add("p",plan.input.subject+" · "+plan.input.level+" · Semana "+s.week+" · "+s.minutes+" minutos");add("p","OA: "+s.segments.flatMap(p=>p.objectives.map(o=>o.code+" "+(o.text||""))).join(" | "));add("h2","Objetivo");add("p",l.objetivoClase);add("h2","Indicadores");add("p",l.indicadores.join("\n"));for(const key of ["inicio","desarrollo","cierre"] as const){const m=l[key];add("h2",key+" · "+m.minutos+" min");add("p","Docente: "+m.actividadesDocente+"\nEstudiantes: "+m.actividadesEstudiantes);}for(const [label,value] of [["Recursos",l.recursos.join("\n")],["DUA",l.dua.join("\n")],["Evaluación formativa",l.evaluacionFormativa],["Evidencia",l.evidencia],["Ticket de salida",l.ticketSalida]]){add("h2",label);add("p",value);}doc.body.append(section);}popup.focus();popup.print();
+ }
+ return <section id="annual-session-panel" className="annualSessions noPrint">
+  <h3>Planificación clase a clase con IA</h3><p className="annualHint">{sessions.length} sesiones previstas · {completed} generadas. Las sesiones se distribuyen por semana, sin asignar días específicos: ajusta según tu horario real. Cada sesión generada utiliza un cupo IA cuando aplica. Mantén la página abierta durante la generación.</p>
+  {!planId&&<p className="annualWarning">Guarda la distribución actual antes de generar clases.</p>}
+  <label>Unidad<select disabled={running||blocked} value={unitFilter} onChange={e=>setUnitFilter(e.target.value)}><option value="">Todas las unidades</option>{plan.units.filter(u=>u.hours>0).map(u=><option key={u.id} value={u.id}>{u.title}</option>)}</select></label>
+  <div className="annualActions"><button type="button" disabled={!planId||running||blocked||!visible.some(s=>!lessons[s.id])} onClick={()=>generate(visible)}>{unitFilter?"Generar unidad":"Generar año completo"}</button>{running&&<button type="button" onClick={()=>{stop.current=true;setStatus("Deteniendo después de la sesión en curso…")}}>Detener</button>}<button type="button" disabled={!visible.some(s=>!!lessons[s.id])} onClick={download}>Excel de clases</button><button type="button" disabled={!visible.some(s=>!!lessons[s.id])} onClick={printLessons}>Imprimir clases / PDF</button></div>
+  <progress value={completed} max={Math.max(1,sessions.length)}/><p role="status">{status}</p>{error&&<p role="alert" className="annualError">{error}</p>}
+  {visible.slice(page*15,page*15+15).map(s=>{const l=lessons[s.id];return <details key={s.id} className="annualUnit"><summary>Clase {s.number} · Semana {s.week} · {s.minutes} min <span>{l?"Generada":"Pendiente"}</span></summary><p>{s.segments.map(p=>p.title+" ("+p.minutes+" min) · "+p.objectives.map(o=>o.code).join(", ")).join(" / ")}</p>{l?<div><h4>{l.titulo}</h4><p><b>Objetivo:</b> {l.objetivoClase}</p><p><b>Indicadores:</b> {l.indicadores.join(" · ")}</p>{(["inicio","desarrollo","cierre"] as const).map(k=><div key={k}><h4>{k} · {l[k].minutos} min</h4><p><b>Docente:</b> {l[k].actividadesDocente}</p><p><b>Estudiantes:</b> {l[k].actividadesEstudiantes}</p></div>)}<p><b>Recursos:</b> {l.recursos.join(" · ")}</p><p><b>DUA:</b> {l.dua.join(" · ")||"No solicitado"}</p><p><b>Evaluación formativa:</b> {l.evaluacionFormativa}</p><p><b>Evidencia:</b> {l.evidencia}</p><p><b>Ticket de salida:</b> {l.ticketSalida}</p></div>:<button type="button" disabled={!planId||running||blocked} onClick={()=>generate([s])}>Generar esta clase</button>}</details>})}
+  {visible.length>15&&<div className="annualActions"><button type="button" disabled={page===0} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Página {page+1} de {Math.ceil(visible.length/15)}</span><button type="button" disabled={(page+1)*15>=visible.length} onClick={()=>setPage(p=>p+1)}>Siguiente</button></div>}
+ </section>
+}

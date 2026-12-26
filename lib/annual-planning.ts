@@ -1,6 +1,6 @@
-export type Objective = {id:string; code:string; sourceUrl?:string|null};
+export type Objective = {id:string; code:string; sourceUrl?:string|null; text?:string};
 export type Unit = {id:string; title:string; objectiveIds:string[]};
-export type AnnualInput = {year:number; level:string; subject:string; course:string; firstMonday:string; calendarWeeks:number; hoursPerWeek:number; excludedWeeks:number[]; reserveWeeks:number; notes:string; manualLinks?:{objectiveId:string;unitId:string}[]; unitOrder?:string[]; excludedDates?:string[]};
+export type AnnualInput = {year:number; level:string; subject:string; course:string; firstMonday:string; calendarWeeks:number; hoursPerWeek:number; excludedWeeks:number[]; reserveWeeks:number; notes:string; manualLinks?:{objectiveId:string;unitId:string}[]; unitOrder?:string[]; excludedDates?:string[]; selectedObjectiveIds?:string[]; selectedUnitIds?:string[]; sessionMinutes?:45|90; dua?:string[]};
 const DAY=86400000;
 export function validateAnnualInput(raw:unknown):AnnualInput {
  if(!raw||typeof raw!=="object")throw new Error("Datos requeridos.");
@@ -20,14 +20,21 @@ export function validateAnnualInput(raw:unknown):AnnualInput {
  if(!Array.isArray(unitOrder)||unitOrder.length>200||unitOrder.some(x=>typeof x!=="string"||!x||x.length>100)||new Set(unitOrder).size!==unitOrder.length)throw new Error("Orden de unidades no válido.");
  const excludedDates=v.excludedDates===undefined?[]:v.excludedDates;
  if(!Array.isArray(excludedDates)||excludedDates.length>366||excludedDates.some(x=>typeof x!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(x)||!Number.isFinite(Date.parse(x+"T00:00:00Z"))||new Date(x+"T00:00:00Z").toISOString().slice(0,10)!==x||!x.startsWith(String(year))))throw new Error("Fechas sin clases no válidas.");
- return {unitOrder:unitOrder as string[],excludedDates:[...new Set(excludedDates as string[])],year,level:str("level",100),subject:str("subject",200),course:str("course",100,false),firstMonday,calendarWeeks,hoursPerWeek,excludedWeeks,reserveWeeks,notes:str("notes",3000,false),manualLinks:manualLinks as AnnualInput["manualLinks"]};
+ const selection=(key:string,max:number):string[]|undefined=>{const x=v[key];if(x===undefined)return undefined;if(!Array.isArray(x)||!x.length||x.length>max||x.some(id=>typeof id!=="string"||!id||id.length>100)||new Set(x).size!==x.length)throw new Error("Selección curricular no válida: "+key);return x as string[];};
+ const sessionMinutes=v.sessionMinutes===undefined?90:v.sessionMinutes;if(sessionMinutes!==45&&sessionMinutes!==90)throw new Error("Duración de sesión no válida.");
+ const dua=v.dua===undefined?[]:v.dua;if(!Array.isArray(dua)||dua.length>3||dua.some(x=>!["compromiso","representacion","accion"].includes(x))||new Set(dua).size!==dua.length)throw new Error("Principios DUA no válidos.");
+ return {selectedObjectiveIds:selection("selectedObjectiveIds",500),selectedUnitIds:selection("selectedUnitIds",200),sessionMinutes,dua:dua as string[],unitOrder:unitOrder as string[],excludedDates:[...new Set(excludedDates as string[])],year,level:str("level",100),subject:str("subject",200),course:str("course",100,false),firstMonday,calendarWeeks,hoursPerWeek,excludedWeeks,reserveWeeks,notes:str("notes",3000,false),manualLinks:manualLinks as AnnualInput["manualLinks"]};
 }
 export function buildAnnualPlan(input:AnnualInput,objectives:Objective[],units:Unit[]){
+ const allObjectiveIds=new Set(objectives.map(o=>o.id)),allUnitIds=new Set(units.map(u=>u.id)),officiallyAssigned=new Set(units.flatMap(u=>u.objectiveIds));
+ if(input.selectedObjectiveIds?.some(id=>!allObjectiveIds.has(id))||input.selectedUnitIds?.some(id=>!allUnitIds.has(id)))throw new Error("La selección no corresponde al catálogo de nivel y asignatura.");
+ if(input.selectedObjectiveIds)objectives=objectives.filter(o=>input.selectedObjectiveIds!.includes(o.id));
+ if(input.selectedUnitIds)units=units.filter(u=>input.selectedUnitIds!.includes(u.id));
  if(!objectives.length)throw new Error("No hay OA disponibles en el catálogo para esta selección.");
  const catalog=new Map(objectives.map(o=>[o.id,o])); const assigned=new Set<string>();
  const allGroups=units.map(u=>{const ids=[...new Set(u.objectiveIds)].filter(id=>catalog.has(id));ids.forEach(id=>assigned.add(id));return {...u,objectiveIds:ids,manualObjectiveIds:[] as string[]};});
  const byUnit=new Map(allGroups.map(u=>[u.id,u]));
- for(const link of input.manualLinks||[]){const unit=byUnit.get(link.unitId);if(!unit||!catalog.has(link.objectiveId)||assigned.has(link.objectiveId))throw new Error("Solo se permite vincular OA sin unidad oficial al catálogo seleccionado.");unit.objectiveIds.push(link.objectiveId);unit.manualObjectiveIds.push(link.objectiveId);assigned.add(link.objectiveId);}
+ for(const link of input.manualLinks||[]){if(input.selectedObjectiveIds&&!input.selectedObjectiveIds.includes(link.objectiveId))continue;if(input.selectedUnitIds&&!input.selectedUnitIds.includes(link.unitId))continue;const unit=byUnit.get(link.unitId);if(!unit||!catalog.has(link.objectiveId)||assigned.has(link.objectiveId)||officiallyAssigned.has(link.objectiveId))throw new Error("Solo se permite vincular OA sin unidad oficial al catálogo seleccionado.");unit.objectiveIds.push(link.objectiveId);unit.manualObjectiveIds.push(link.objectiveId);assigned.add(link.objectiveId);}
  const groups=allGroups.filter(u=>u.objectiveIds.length);
  const missing=[...catalog.keys()].filter(id=>!assigned.has(id));
  if(missing.length)groups.push({id:"unlinked",title:"OA sin unidad vinculada · agrupación de trabajo",objectiveIds:missing,manualObjectiveIds:[]});
@@ -60,6 +67,46 @@ export function buildAnnualPlan(input:AnnualInput,objectives:Objective[],units:U
  });
  const allocationById=new Map(allocated.map(u=>[u.id,u]));
  const resultUnits=[...allGroups.map(u=>allocationById.get(u.id)||{...u,hours:0,objectives:[] as Objective[]}),...allocated.filter(u=>u.id==="unlinked")];
- return {input,units:resultUnits,weeks,teachingWeeks,teachingHours,reserveHours:input.reserveWeeks*input.hoursPerWeek,totalHours:(input.calendarWeeks-input.excludedWeeks.length)*input.hoursPerWeek,objectiveCount:catalog.size,unlinkedCount:missing.length};
+ return {input,units:resultUnits,weeks,teachingWeeks,teachingHours,reserveHours:input.reserveWeeks*input.hoursPerWeek,totalHours:(input.calendarWeeks-calendarExclusions.size)*input.hoursPerWeek,objectiveCount:catalog.size,unlinkedCount:missing.length};
 }
 export type AnnualPlan=ReturnType<typeof buildAnnualPlan>;
+
+export type AnnualSession={id:string;number:number;week:number;minutes:45|90;segments:{unitId:string;title:string;minutes:number;objectives:Objective[]}[]};
+export type LessonMoment={minutos:number;actividadesDocente:string;actividadesEstudiantes:string};
+export type AnnualLesson={titulo:string;objetivoClase:string;indicadores:string[];inicio:LessonMoment;desarrollo:LessonMoment;cierre:LessonMoment;recursos:string[];evaluacionFormativa:string;dua:string[];evidencia:string;ticketSalida:string};
+export type AnnualPlanWithLessons=AnnualPlan&{lessons?:Record<string,AnnualLesson>};
+export function annualSessions(plan:AnnualPlan):AnnualSession[]{
+ const result:AnnualSession[]=[], used=new Map<string,number>(),unitById=new Map(plan.units.map(u=>[u.id,u]));
+ const block=plan.input.sessionMinutes===45?1:2;
+ for(const week of plan.weeks){
+  if(week.kind!=="teaching")continue;
+  const slots:AnnualSession["segments"]=[];
+  for(const segment of week.segments){
+   const unit=unitById.get(segment.unitId);if(!unit||!unit.objectives.length)throw new Error("Unidad sin OA en la distribución.");
+   const base=Math.floor(unit.hours/unit.objectives.length),remainder=unit.hours%unit.objectives.length;
+   let offset=used.get(unit.id)||0;
+   for(let h=0;h<segment.hours;h++,offset++){
+    let end=0;const objective=unit.objectives.find((_,idx)=>{end+=base+(idx<remainder?1:0);return offset<end;});
+    if(!objective)throw new Error("Distribución de OA inconsistente.");
+    slots.push({unitId:unit.id,title:unit.title,minutes:45,objectives:[objective]});
+   }
+   used.set(unit.id,offset);
+  }
+  for(let i=0;i<slots.length;i+=block){
+   const part=slots.slice(i,i+block),segments:AnnualSession["segments"]=[];
+   for(const slot of part){const last=segments[segments.length-1];if(last?.unitId===slot.unitId){last.minutes+=45;if(!last.objectives.some(o=>o.id===slot.objectives[0].id))last.objectives.push(slot.objectives[0]);}else segments.push({...slot,objectives:[...slot.objectives]});}
+   const number=result.length+1;result.push({id:"s"+number,number,week:week.number,minutes:part.length===2?90:45,segments});
+  }
+ }
+ return result;
+}
+export function validateAnnualLesson(raw:unknown,duration:45|90,requireDua:boolean):AnnualLesson{
+ if(!raw||typeof raw!=="object")throw new Error("Respuesta IA inválida.");
+ const v=raw as Record<string,unknown>;
+ const str=(x:unknown)=>{if(typeof x!=="string"||!x.trim()||x.length>8000)throw new Error("Texto pedagógico incompleto.");return x.trim();};
+ const list=(x:unknown,required=true)=>{if(!Array.isArray(x)||x.length>20||(required&&!x.length))throw new Error("Lista pedagógica incompleta.");return x.map(str);};
+ const moment=(key:string):LessonMoment=>{const x=v[key] as Record<string,unknown>;if(!x||typeof x.minutos!=="number"||!Number.isInteger(x.minutos)||x.minutos<1)throw new Error("Minutos inválidos.");return {minutos:x.minutos,actividadesDocente:str(x.actividadesDocente),actividadesEstudiantes:str(x.actividadesEstudiantes)};};
+ const inicio=moment("inicio"),desarrollo=moment("desarrollo"),cierre=moment("cierre");
+ if(inicio.minutos+desarrollo.minutos+cierre.minutos!==duration)throw new Error("La duración generada no coincide con la sesión.");
+ return {titulo:str(v.titulo),objetivoClase:str(v.objetivoClase),indicadores:list(v.indicadores),inicio,desarrollo,cierre,recursos:list(v.recursos),evaluacionFormativa:str(v.evaluacionFormativa),dua:list(v.dua,requireDua),evidencia:str(v.evidencia),ticketSalida:str(v.ticketSalida)};
+}
