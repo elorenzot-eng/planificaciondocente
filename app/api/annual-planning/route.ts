@@ -7,9 +7,21 @@ import {tpModules} from "../../../lib/tp-curriculum";
 const tpSubject=(m:(typeof tpModules)[number])=>`${m.specialty}${m.mention?` (${m.mention})`:""} · ${m.code} · ${m.name}`;
 const tpCatalog=tpModules.filter(m=>m.oa.length>0).map(m=>({level:m.level,subject:tpSubject(m),specialty:m.specialty,mention:m.mention||null}));
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
-async function authorized(){const u=await getActiveSessionUser();return u&&(u.accountType==="INDIVIDUAL"||["SUPERADMIN","DIRECTOR","UTP","DOCENTE"].includes(u.role))?u:null;}
+async function authorized(){
+ const u=await getActiveSessionUser();
+ if(!u||!(u.accountType==="INDIVIDUAL"||["SUPERADMIN","DIRECTOR","UTP","DOCENTE"].includes(u.role)))return null;
+ if(u.accountType!=="INDIVIDUAL")return u;
+ const subscription=await prisma.user.findUnique({where:{id:u.id},select:{subscriptionStatus:true,trialEndsAt:true,subscriptionEndsAt:true}});
+ const now=Date.now();
+ const trial=subscription?.subscriptionStatus==="TRIAL"&&!!subscription.trialEndsAt&&subscription.trialEndsAt.getTime()>now;
+ const paid=subscription?.subscriptionStatus==="ACTIVE"&&!!subscription.subscriptionEndsAt&&subscription.subscriptionEndsAt.getTime()>now;
+ return trial||paid?u:"SUBSCRIPTION_REQUIRED" as const;
+}
+function accessError(u:Awaited<ReturnType<typeof authorized>>){
+ return u==="SUBSCRIPTION_REQUIRED"?json({error:"Necesitas una licencia o prueba vigente para usar la planificación anual. Revisa Mi cuenta y suscripción."},403):json({error:"No autorizado"},401);
+}
 export async function GET(req:Request){
- const u=await authorized();if(!u)return json({error:"No autorizado"},401);
+ const u=await authorized();if(!u||u==="SUBSCRIPTION_REQUIRED")return accessError(u);
  const url=new URL(req.url);const level=url.searchParams.get("level"),subject=url.searchParams.get("subject");
  if(level&&subject){
   const [objectives,units]=await Promise.all([prisma.learningObjective.findMany({where:{level,subject},select:{id:true,code:true},orderBy:{code:"asc"}}),prisma.curriculumUnit.findMany({where:{level,subject,active:true},select:{id:true,title:true,objectives:{select:{objectiveId:true}}},orderBy:{number:"asc"}})]);
@@ -19,7 +31,7 @@ export async function GET(req:Request){
  return json({catalog:[...catalog,...tpCatalog],plans});
 }
 export async function POST(req:Request){
- const u=await authorized();if(!u)return json({error:"No autorizado"},401);
+ const u=await authorized();if(!u||u==="SUBSCRIPTION_REQUIRED")return accessError(u);
  let body:any,input;try{body=await req.json();input=validateAnnualInput(body.input);if(!["preview","save"].includes(body.action))throw new Error("Operación inválida");}catch(e){return json({error:e instanceof Error?e.message:"Datos inválidos"},400);}
  const tpModule=tpModules.find(m=>m.level===input.level&&tpSubject(m)===input.subject);
  if(input.level.endsWith("Medio TP")&&!tpModule)return json({error:"Módulo TP no disponible en el catálogo."},400);
