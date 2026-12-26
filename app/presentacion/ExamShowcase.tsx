@@ -27,13 +27,13 @@ export default function ExamShowcase() {
           <ul>{simce.map(([grade, subjects]) => (
             <li key={grade}><strong>{grade}</strong><span>{subjects}</span></li>
           ))}</ul>
-          <Link className="examShowcase-link" href="/ensayos-simce">Explorar ensayos SIMCE →</Link>
+          <Link className="examShowcase-link" href="/ensayos-simce-ia">Explorar ensayos SIMCE →</Link>
         </article>
         <article className="examShowcase-card examShowcase-paes">
           <h3>Ensayos PAES</h3>
           <p>Pruebas de acceso a la educación superior:</p>
           <ul>{paes.map(exam => <li key={exam}><strong>{exam}</strong></li>)}</ul>
-          <Link className="examShowcase-link" href="/ensayos-paes">Explorar ensayos PAES →</Link>
+          <Link className="examShowcase-link" href="/ensayos-paes-ia">Explorar ensayos PAES →</Link>
         </article>
       </div>
     </section>
