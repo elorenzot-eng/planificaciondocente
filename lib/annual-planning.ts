@@ -19,7 +19,7 @@ export function validateAnnualInput(raw:unknown):AnnualInput {
  const unitOrder=v.unitOrder===undefined?[]:v.unitOrder;
  if(!Array.isArray(unitOrder)||unitOrder.length>200||unitOrder.some(x=>typeof x!=="string"||!x||x.length>100)||new Set(unitOrder).size!==unitOrder.length)throw new Error("Orden de unidades no válido.");
  const excludedDates=v.excludedDates===undefined?[]:v.excludedDates;
- if(!Array.isArray(excludedDates)||excludedDates.length>366||excludedDates.some(x=>typeof x!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(x)||!Number.isFinite(Date.parse(x+"T00:00:00Z"))||new Date(x+"T00:00:00Z").toISOString().slice(0,10)!==x||!x.startsWith(String(year))))throw new Error("Fechas sin clases no válidas.");
+ if(!Array.isArray(excludedDates)||excludedDates.length>366||excludedDates.some(x=>typeof x!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(x)||!Number.isFinite(Date.parse(x+"T00:00:00Z"))||new Date(x+"T00:00:00Z").toISOString().slice(0,10)!==x||!x.startsWith(String(year))))throw new Error("Fechas sin clases no válidas.");
  return {unitOrder:unitOrder as string[],excludedDates:[...new Set(excludedDates as string[])],year,level:str("level",100),subject:str("subject",200),course:str("course",100,false),firstMonday,calendarWeeks,hoursPerWeek,excludedWeeks,reserveWeeks,notes:str("notes",3000,false),manualLinks:manualLinks as AnnualInput["manualLinks"]};
 }
 export function buildAnnualPlan(input:AnnualInput,objectives:Objective[],units:Unit[]){
