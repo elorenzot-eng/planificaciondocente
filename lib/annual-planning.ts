@@ -1,5 +1,5 @@
 export type Objective = {id:string; code:string; sourceUrl?:string|null; text?:string; learningOutcomes?:string[]};
-export type Unit = {id:string; title:string; objectiveIds:string[]};
+export type Unit = {id:string; title:string; objectiveIds:string[]; recommendedHours?:number};
 export type AnnualInput = {year:number; level:string; subject:string; course:string; firstMonday:string; calendarWeeks:number; hoursPerWeek:number; excludedWeeks:number[]; reserveWeeks:number; notes:string; manualLinks?:{objectiveId:string;unitId:string}[]; unitOrder?:string[]; excludedDates?:string[]; selectedObjectiveIds?:string[]; selectedUnitIds?:string[]; sessionMinutes?:45|90; dua?:string[]};
 const DAY=86400000;
 export function validateAnnualInput(raw:unknown):AnnualInput {
@@ -53,7 +53,18 @@ export function buildAnnualPlan(input:AnnualInput,objectives:Objective[],units:U
  let leftovers=remaining-extras.reduce((a,b)=>a+b,0);
  const ranks=ideal.map((x,i)=>({i,r:x-extras[i]})).sort((a,b)=>b.r-a.r||a.i-b.i);
  for(let j=0;j<leftovers;j++)extras[ranks[j].i]++;
- const allocated=groups.map((u,i)=>({...u,hours:weights[i]+extras[i],objectives:u.objectiveIds.map(id=>catalog.get(id)!)}));
+ // Prefer verified curricular time estimates for full programs where all units have them.
+ const suggested=groups.map(u=>("recommendedHours" in u?u.recommendedHours:undefined) as number|undefined);
+ let allocation=weights.map((w,i)=>w+extras[i]);
+ if((!input.selectedUnitIds||input.selectedUnitIds.length===allUnitIds.size)&&(!input.selectedObjectiveIds||input.selectedObjectiveIds.length===allObjectiveIds.size)&&suggested.every(h=>typeof h==="number"&&Number.isFinite(h)&&h>0)){
+  const total=suggested.reduce<number>((s,h)=>s+(h||0),0);
+  const exact=suggested.map(h=>teachingHours*h!/total),candidate=exact.map(Math.floor);
+  const order=exact.map((h,i)=>({i,f:h-candidate[i]})).sort((a,b)=>b.f-a.f||a.i-b.i);
+  const missingHours=teachingHours-candidate.reduce((s,h)=>s+h,0);
+  for(let j=0;j<missingHours;j++)candidate[order[j].i]++;
+  if(candidate.every((h,i)=>h>=weights[i]))allocation=candidate;
+ }
+ const allocated=groups.map((u,i)=>({...u,hours:allocation[i],objectives:u.objectiveIds.map(id=>catalog.get(id)!)}));
  let activeWeek=0,groupIndex=0,used=0;
  const weeks=Array.from({length:input.calendarWeeks},(_,i)=>{
   const number=i+1,start=new Date(base+i*7*DAY).toISOString().slice(0,10),end=new Date(base+(i*7+4)*DAY).toISOString().slice(0,10);
@@ -119,12 +130,13 @@ const verifiedMathUnits:Record<string,number[][]>={
  "4° Básico":[[1,2,3,4,5,6,7],[13,15,16,20,21,22],[8,9,10,14,17,18,19],[11,12,23,24,25,26,27]]
 };
 export function verifiedAnnualUnits(level:string,subject:string,objectives:Objective[],units:(Unit&{number:number})[]):Unit[]{
- const matrix=subject==="Matemática"?verifiedMathUnits[level]:undefined;
+ const music=subject==="Música"&&level==="1° Medio";
+ const matrix=music?[[1,3,7],[2,4,5,6,7],[1,2,3,5,7],[1,4,5,6,7]]:subject==="Matemática"?verifiedMathUnits[level]:undefined;
  if(!matrix||units.length!==matrix.length||new Set(units.map(u=>u.number)).size!==matrix.length||units.some(u=>u.number<1||u.number>matrix.length))return units.map(({id,title,objectiveIds})=>({id,title,objectiveIds}));
- const prefix=level==="3° Básico"?"MA03":"MA04";
+ const prefix=music?"MU1M":level==="3° Básico"?"MA03":"MA04";
  const lookup=new Map(objectives.map(o=>[o.code.toUpperCase().replace(/\s+/g,"").replace(/OA0+(\d+)/,"OA$1"),o.id]));
  if(matrix.flat().some(n=>!lookup.has(prefix+"OA"+n)))return units.map(({id,title,objectiveIds})=>({id,title,objectiveIds}));
- return units.map(u=>({id:u.id,title:u.title,objectiveIds:matrix[u.number-1]?.map(n=>lookup.get(prefix+"OA"+n)!)??u.objectiveIds}));
+ return units.map(u=>({id:u.id,title:u.title,objectiveIds:matrix[u.number-1]?.map(n=>lookup.get(prefix+"OA"+n)!)??u.objectiveIds,...(music?{recommendedHours:[20,18,20,18][u.number-1]}:{})}));
 }
 // The OA number is not globally unique in TP: use specialty and mention to resolve the exact seed code.
 export function tpObjectiveCode(module:{specialty:string;mention?:string},code:string):string|null{
