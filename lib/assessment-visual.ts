@@ -97,3 +97,44 @@ export function visualMatchesMode(v:any,mode:VisualMode):boolean{
  if(mode==="mapa")return v?.tipo==="mapa_esquematico";
  return false;
 }
+
+/** Canonicalize harmless response-shape variations without inventing visual data.
+ * An invalid required resource remains invalid (the caller must regenerate the instrument).
+ */
+export function normalizeAssessmentVisual(item:any,mode:VisualMode):boolean{
+ if(!item||typeof item!=="object"||Array.isArray(item))return false;
+ const raw=item.visual;
+ const empty=raw==null||raw===false||raw===""||(typeof raw==="object"&&!Array.isArray(raw)&&Object.keys(raw).length===0);
+ const promptValue=item.ilustracionPrompt;
+ const top=typeof promptValue==="string"?promptValue.trim():"";
+ const rawType=typeof raw?.tipo==="string"?raw.tipo.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""):"";
+ const illustrationTypes=["ilustracion","ilustracion educativa","imagen","image","illustration","fotografia","foto"];
+ const explicitIllustration=illustrationTypes.includes(rawType)||/^ilustracion(?:[ _-]|$)/.test(rawType)||/^ilustraciones(?:[ _-]|$)/.test(rawType);const placeholder=["ninguno","none","sin recurso","no aplica"].includes(rawType)&&Object.keys(raw||{}).every(k=>k==="tipo");
+ const nested=explicitIllustration?[raw?.ilustracionPrompt,raw?.prompt,raw?.descripcion,raw?.["descripción"],raw?.description,raw?.promptImagen].find(v=>typeof v==="string"&&v.trim()):null;
+ const imagePrompt=top||(typeof nested==="string"?nested.trim():"");
+ // Exact diagrams always use their actual numeric data, never a textual image substitute.
+ if(!empty&&assessmentVisualSvg(raw)){
+  if(!visualMatchesMode(raw,mode))return false;
+  delete item.ilustracionPrompt;
+  return true;
+ }
+ if(!empty&&!placeholder&&!explicitIllustration)return false;
+ if(promptValue!=null&&typeof promptValue!=="string")return false;
+ if(imagePrompt){
+  if(!(mode==="auto"||mode==="ilustracion")||imagePrompt.length>1200)return false;
+  delete item.visual;item.ilustracionPrompt=imagePrompt;return true;
+ }
+ if(explicitIllustration)return false; // image requested but missing its description
+ delete item.visual;delete item.ilustracionPrompt;return true;
+}
+export function assessmentVisualInstruction(enabled:boolean,mode:VisualMode,limit:number):string{
+ if(!enabled)return "NO uses imágenes, gráficos externos, visual ni ilustracionPrompt. Todas las preguntas deben ser autónomas: redacta los datos, fuentes breves y descripciones necesarios en el enunciado; no hagas referencia a imágenes ausentes.";
+ const common=`RECURSOS VISUALES: máximo ${limit} ítems con un recurso cada uno. Si no necesita recurso, omite ambos campos o usa visual:null e ilustracionPrompt:"". Usa visualAlt neutral. Las alternativas y la pauta deben corresponder a los datos; no reveles la respuesta en la imagen. `;
+ const illustration="Para una ilustración educativa no cuantitativa, usa el campo ilustracionPrompt como cadena descriptiva breve (máximo 1200 caracteres). Ejemplo de campos del ítem: {ilustracionPrompt: 'Escena original de una fábrica durante la Revolución Industrial, sin texto ni respuestas', visual: null}. NO uses un objeto visual para ilustraciones. No inventes mapas reales, cifras, medidas ni fuentes históricas auténticas; si corresponde, identifica la imagen como recreación educativa.";
+ const chart="Gráficos exactos: visual:{tipo:'barras'|'lineas'|'circular',titulo,unidad,datos:[{etiqueta,valor}]} (2 a 8 categorías distintas, etiquetas hasta 22 caracteres, valores numéricos finitos, circular solo positivos).";
+ const geometry="Geometría exacta: visual:{tipo:'rectangulo'|'triangulo',base,altura,unidad} (triángulo rectángulo), {tipo:'circulo',radio,unidad}, {tipo:'angulo',grados} (0<grados<180), {tipo:'regla',maximo,inicio,fin,unidad} (maximo entero 5–20, inicio/fin en décimas).";
+ const map="Mapas esquemáticos: visual:{tipo:'mapa_esquematico',titulo,puntos:[{etiqueta,x,y}]} (x entero 0–10, y entero 0–8; 2 a 8 puntos distintos). No representan geografía real; no hagas preguntas que requieran límites, escalas o ubicaciones reales sin mapa verificado.";
+ if(mode==="ilustracion")return common+illustration;
+ if(mode==="auto")return common+chart+" "+geometry+" "+map+" "+illustration+" Para visual numérico no añadas ilustracionPrompt.";
+ return common+(mode==="grafico"?chart:mode==="geometria"?geometry:map)+" Usa solo ese tipo de recurso si es pertinente. Omite ilustracionPrompt.";
+}

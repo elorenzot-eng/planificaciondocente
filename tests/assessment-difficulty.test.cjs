@@ -50,7 +50,7 @@ test("UI, API and exports keep difficulty separate from exigencia and student co
  assert.ok(page.includes("if(showAnswers){const summary=difficultySummary"));
  assert.ok(page.includes("keyPrint"));
  assert.ok(page.includes("!validDifficultyDistribution(difficultyDistribution)"));
- assert.ok(api.includes("difficultyMatches(generated.items,targetCounts)"));
- assert.ok(api.includes("generated.configuracionDificultad"));
+ assert.ok(api.includes("difficultyMatches(candidate.items,targetCounts)"));
+ assert.ok(api.includes("candidate.configuracionDificultad"));
  assert.ok(api.indexOf("parseDifficulty(b.difficultyLevel")<api.indexOf("await reserveAiUse(u.id)"));
 });
