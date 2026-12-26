@@ -18,6 +18,17 @@ try{
  const ca=await token(a.id),cb=await token(b.id);
  assert.equal((await req(null)).status,401);
  const input={year:2027,level,subject,course:'CI A',firstMonday:'2027-03-01',calendarWeeks:4,hoursPerWeek:3,excludedWeeks:[2],reserveWeeks:1,notes:'CI'};
+ const individual=await prisma.user.create({data:{name:'Individual',email:'annual-individual@example.invalid',role:'DOCENTE',accountType:'INDIVIDUAL',organizationId:org.id}});
+ const ci=await token(individual.id);
+ assert.equal((await req(ci)).status,403,'Individual without subscription must not read annual plans');
+ assert.equal((await req(ci,{action:'preview',input})).status,403,'Individual without subscription must not generate annual plan');
+ assert.equal((await req(ci,{action:'save',input})).status,403,'Individual without subscription must not save annual plan');
+ await prisma.user.update({where:{id:individual.id},data:{subscriptionStatus:'TRIAL',trialEndsAt:new Date(Date.now()+86400000)}});
+ assert.equal((await req(ci,{action:'preview',input})).status,200,'Valid trial must allow annual planning');
+ await prisma.user.update({where:{id:individual.id},data:{subscriptionStatus:'ACTIVE',subscriptionEndsAt:new Date(Date.now()-86400000)}});
+ assert.equal((await req(ci,{action:'preview',input})).status,403,'Expired subscription must deny annual planning');
+ await prisma.user.update({where:{id:individual.id},data:{subscriptionStatus:'ACTIVE',subscriptionEndsAt:new Date(Date.now()+86400000)}});
+ assert.equal((await req(ci,{action:'preview',input})).status,200,'Active subscription must allow annual planning');
  const preview=await req(ca,{action:'preview',input});assert.equal(preview.status,200);const pp=await preview.json();assert.equal(pp.plan.teachingHours,6);assert.equal(pp.plan.objectiveCount,1);
  const created=await req(ca,{action:'save',input});assert.equal(created.status,201);const saved=await created.json();assert.ok(saved.id);
  const listed=await req(ca);assert.equal(listed.status,200);assert.ok((await listed.json()).plans.some(p=>p.id===saved.id));
