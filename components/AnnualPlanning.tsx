@@ -11,8 +11,8 @@ export default function AnnualPlanning(){
  async function refresh(){const r=await fetch("/api/annual-planning",{cache:"no-store"});const data=await r.json();if(!r.ok)throw new Error(data.error||"No se pudo cargar el catálogo");setCatalog(data.catalog);setSaved(data.plans);}
  useEffect(()=>{refresh().catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);
  function edit(p:Partial<AnnualInput>){setForm(v=>({...v,...p}));setPlan(null);setMappingDirty(false);setNotice("");setError("");}
- function load(s:Saved){setForm(s.content.input);setPlan(s.content);setMappingDirty(false);setId(s.id);setNotice("Planificación guardada abierta.");setError("");}
- function reset(){setForm(initial());setId(null);setPlan(null);setMappingDirty(false);setNotice("");setError("");}
+ function load(s:Saved){setSpecialty(catalog.find(c=>c.level===s.content.input.level&&c.subject===s.content.input.subject)?.specialty||"");setForm(s.content.input);setPlan(s.content);setMappingDirty(false);setId(s.id);setNotice("Planificación guardada abierta.");setError("");}
+ function reset(){setSpecialty("");setForm(initial());setId(null);setPlan(null);setMappingDirty(false);setNotice("");setError("");}
  const levels=[...new Set(catalog.map(c=>c.level))];
  const gradeNumber=(level:string)=>Number(level.match(/^\\d+/)?.[0]||999);
  const sortLevels=(a:string,b:string)=>gradeNumber(a)-gradeNumber(b)||a.localeCompare(b,"es-CL");
