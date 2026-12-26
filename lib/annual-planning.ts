@@ -1,4 +1,4 @@
-export type Objective = {id:string; code:string; sourceUrl?:string|null; text?:string};
+export type Objective = {id:string; code:string; sourceUrl?:string|null; text?:string; learningOutcomes?:string[]};
 export type Unit = {id:string; title:string; objectiveIds:string[]};
 export type AnnualInput = {year:number; level:string; subject:string; course:string; firstMonday:string; calendarWeeks:number; hoursPerWeek:number; excludedWeeks:number[]; reserveWeeks:number; notes:string; manualLinks?:{objectiveId:string;unitId:string}[]; unitOrder?:string[]; excludedDates?:string[]; selectedObjectiveIds?:string[]; selectedUnitIds?:string[]; sessionMinutes?:45|90; dua?:string[]};
 const DAY=86400000;
@@ -109,4 +109,56 @@ export function validateAnnualLesson(raw:unknown,duration:45|90,requireDua:boole
  const inicio=moment("inicio"),desarrollo=moment("desarrollo"),cierre=moment("cierre");
  if(inicio.minutos+desarrollo.minutos+cierre.minutos!==duration)throw new Error("La duración generada no coincide con la sesión.");
  return {titulo:str(v.titulo),objetivoClase:str(v.objetivoClase),indicadores:list(v.indicadores),inicio,desarrollo,cierre,recursos:list(v.recursos),evaluacionFormativa:str(v.evaluacionFormativa),dua:list(v.dua,requireDua),evidencia:str(v.evidencia),ticketSalida:str(v.ticketSalida)};
+}
+
+
+// Visión global del año, MINEDUC, programas de Matemática 3° y 4° básico, pp. 46–49.
+// Only these two audited matrices override old, incomplete database links.
+const verifiedMathUnits:Record<string,number[][]>={
+ "3° Básico":[[1,2,3,4,5,6,7],[8,9,12,13,15,16,21],[8,9,12,19,20,23,24,25,26],[10,11,14,17,18,22]],
+ "4° Básico":[[1,2,3,4,5,6,7],[13,15,16,20,21,22],[8,9,10,14,17,18,19],[11,12,23,24,25,26,27]]
+};
+export function verifiedAnnualUnits(level:string,subject:string,objectives:Objective[],units:(Unit&{number:number})[]):Unit[]{
+ const matrix=subject==="Matemática"?verifiedMathUnits[level]:undefined;
+ if(!matrix||units.length!==matrix.length||new Set(units.map(u=>u.number)).size!==matrix.length||units.some(u=>u.number<1||u.number>matrix.length))return units.map(({id,title,objectiveIds})=>({id,title,objectiveIds}));
+ const prefix=level==="3° Básico"?"MA03":"MA04";
+ const lookup=new Map(objectives.map(o=>[o.code.toUpperCase().replace(/\s+/g,"").replace(/OA0+(\d+)/,"OA$1"),o.id]));
+ if(matrix.flat().some(n=>!lookup.has(prefix+"OA"+n)))return units.map(({id,title,objectiveIds})=>({id,title,objectiveIds}));
+ return units.map(u=>({id:u.id,title:u.title,objectiveIds:matrix[u.number-1]?.map(n=>lookup.get(prefix+"OA"+n)!)??u.objectiveIds}));
+}
+// The OA number is not globally unique in TP: use specialty and mention to resolve the exact seed code.
+export function tpObjectiveCode(module:{specialty:string;mention?:string},code:string):string|null{
+ if(/^OAG [A-L]$/.test(code))return code;
+ const prefix=module.specialty==="Electricidad"?"EL":module.specialty==="Mecánica Industrial"?(module.mention==="Mantenimiento Electromecánico"?"MI-ME":module.mention==="Máquinas-Herramientas"?"MI-MH":!module.mention?"MI":null):module.specialty==="Administración"?(module.mention==="Logística"?"ADM-LOG":module.mention==="Recursos Humanos"?"ADM-RRHH":!module.mention?"ADM":null):null;
+ return prefix&&/^OA \d+$/.test(code)?prefix+" "+code:null;
+}
+export function tpAnnualObjectives(module:{code:string;specialty:string;mention?:string;oa:readonly string[]},rows:{code:string;text:string;sourceUrl?:string|null}[],learningOutcomes:string[]=[]):Objective[]{
+ return module.oa.map((code,index)=>{
+  const exact=tpObjectiveCode(module,code), matches=rows.filter(o=>o.code===exact&&o.text.trim().length>10&&o.text.trim()!==o.code);
+  const found=matches.length===1?matches[0]:undefined;
+  return {id:`tp:${module.code}:${index}`,code:`${module.code} · ${code}`,text:found?.text||"",sourceUrl:found?.sourceUrl||null,...(learningOutcomes.length?{learningOutcomes}: {})};
+ });
+}
+// Derive progression from the saved schedule even when classes are generated out of order.
+export function annualLessonContext(plan:AnnualPlanWithLessons,session:AnnualSession){
+ const sessions=annualSessions(plan),index=session.number-1;
+ const keys=(s:AnnualSession)=>new Set(s.segments.flatMap(seg=>seg.objectives.map(o=>seg.unitId+"|"+o.id)));
+ const selected=keys(session);
+ const progression=[...selected].map(key=>{
+  const occurrences=sessions.filter(s=>keys(s).has(key)),position=occurrences.findIndex(s=>s.id===session.id)+1;
+  const phase=occurrences.length===1?"integración":position===1?"introducción":position===occurrences.length?"consolidación":position/occurrences.length<=0.5?"práctica guiada":"aplicación y profundización";
+  const segment=session.segments.find(seg=>seg.objectives.some(o=>seg.unitId+"|"+o.id===key));
+  const objective=segment?.objectives.find(o=>segment.unitId+"|"+o.id===key);
+  const unitSessions=segment?sessions.filter(s=>s.segments.some(seg=>seg.unitId===segment.unitId)):[];
+  const unitPosition=unitSessions.findIndex(s=>s.id===session.id);
+  const outcomes=objective?.learningOutcomes||[];
+  // Planning suggestion only: evenly stage the module's verified AE across its scheduled sessions.
+  const focus=outcomes.length&&unitPosition>=0?outcomes[Math.min(outcomes.length-1,Math.floor(unitPosition*outcomes.length/unitSessions.length))]:null;
+  return {key,position,total:occurrences.length,phase,learningOutcomeFocus:focus};
+ });
+ const summary=(s:AnnualSession|undefined)=>s?{number:s.number,week:s.week,segments:s.segments.map(seg=>({unit:seg.title,minutes:seg.minutes,codes:seg.objectives.map(o=>o.code)}))}:null;
+ const recent=sessions.slice(0,index).filter(s=>!!plan.lessons?.[s.id]).slice(-3).map(s=>{
+  const l=plan.lessons![s.id];return {number:s.number,titulo:l.titulo.slice(0,500),objetivo:l.objetivoClase.slice(0,1000),evidencia:l.evidencia.slice(0,600),ticket:l.ticketSalida.slice(0,600)};
+ });
+ return {sessionNumber:session.number,totalSessions:sessions.length,progression,previousScheduled:summary(sessions[index-1]),nextScheduled:summary(sessions[index+1]),recentGenerated:recent};
 }

@@ -42,12 +42,14 @@ try{
  const selectedPreview=await req(ca,{action:'preview',input:{...input,selectedObjectiveIds:[oa.id],sessionMinutes:45,dua:['accion']}});
  assert.equal(selectedPreview.status,200);const selectedPlan=(await selectedPreview.json()).plan;assert.equal(selectedPlan.input.sessionMinutes,45);assert.deepEqual(selectedPlan.input.dua,['accion']);assert.equal(selectedPlan.units[0].objectives[0].text,'Synthetic test objective');
  assert.equal((await req(ca,{action:'preview',input:{...input,selectedObjectiveIds:['invalid']}})).status,400);
+ const missing=await prisma.learningObjective.create({data:{code:'OA CI 2',text:'Unlinked curriculum fixture',level,subject,source:'CI'}});
+ const manual=await req(ca,{action:'preview',input:{...input,manualLinks:[{objectiveId:missing.id,unitId:selectedPlan.units[0].id}]}});assert.equal(manual.status,200);const manualPlan=(await manual.json()).plan;assert.equal(manualPlan.unlinkedCount,0);assert.equal(manualPlan.units[0].manualObjectiveIds[0],missing.id);
  const real=require('./catalogs/oa-3-4-basico.cjs').find(x=>x.level==='4° Básico'&&x.subject==='Matemática');
  const realUnits=require('./catalogs/units-1-4-basico-verified.cjs').filter(x=>x.level===real.level&&x.subject===real.subject);
  const ids=new Map();for(const [code,text] of real.objectives){const o=await prisma.learningObjective.create({data:{code,text,level:real.level,subject:real.subject,source:'Catálogo de EducAntay',sourceUrl:real.sourceUrl}});ids.set(code,o.id);}
  for(const unit of realUnits)await prisma.curriculumUnit.create({data:{number:unit.number,title:unit.title,level:real.level,subject:real.subject,source:'Catálogo de EducAntay',sourceUrl:unit.sourceUrl,objectives:{create:(unit.objectiveCodes||[]).filter(code=>ids.has(code)).map(code=>({objectiveId:ids.get(code)}))}}});
  const realInput={...input,level:real.level,subject:real.subject,course:'4° A',calendarWeeks:40,hoursPerWeek:6,excludedWeeks:[18,19],reserveWeeks:2};
- const response=await req(ca,{action:'preview',input:realInput});assert.equal(response.status,200);const realPlan=(await response.json()).plan;assert.equal(realPlan.objectiveCount,27);assert.equal(realPlan.teachingHours,216);assert.equal(realPlan.units.filter(u=>u.id!=='unlinked').length,4);assert.equal(realPlan.unlinkedCount,20);
+ const response=await req(ca,{action:'preview',input:realInput});assert.equal(response.status,200);const realPlan=(await response.json()).plan;assert.equal(realPlan.objectiveCount,27);assert.equal(realPlan.teachingHours,216);assert.equal(realPlan.units.filter(u=>u.id!=='unlinked').length,4);assert.equal(realPlan.unlinkedCount,0);assert.ok(realPlan.units.every(u=>u.hours>0));
  const orderedIds=realPlan.units.filter(u=>u.id!=='unlinked'&&u.hours>0).map(u=>u.id).reverse();
  const orderedResponse=await req(ca,{action:'preview',input:{...realInput,unitOrder:orderedIds}});
  assert.equal(orderedResponse.status,200);
@@ -59,6 +61,17 @@ try{
  const calendarPlan=(await calendarResponse.json()).plan;
  assert.equal(calendarPlan.weeks[0].kind,'excluded');
  assert.equal(calendarPlan.teachingHours,210);
+ const tpLevel='3° Medio TP',specialty='Electricidad',moduleCode='EL-ETRI-M01',moduleName='Instalación de motores eléctricos y equipos de calefacción',tpSubject=specialty+' · '+moduleCode+' · '+moduleName;
+ const tpSource=require('./catalogs/tp-priority.cjs').find(b=>b.specialty===specialty&&b.level===tpLevel);
+ const [tpCode,tpText]=tpSource.objectives.find(([code])=>code==='EL OA 4');
+ await prisma.learningObjective.create({data:{code:tpCode,text:tpText,level:tpLevel,specialty,source:'CI'}});
+ const tpModule=await prisma.curriculumModule.create({data:{code:moduleCode,name:moduleName,level:tpLevel,specialty,source:'CI'}});
+ const tpAE=require('./catalogs/tp-module-units.cjs').find(x=>x.code===moduleCode);
+ for(const [i,title] of tpAE.titles.entries())await prisma.curriculumModuleUnit.create({data:{moduleId:tpModule.id,number:i+1,title,source:'CI'}});
+ const tpGet=await fetch(base+'?'+new URLSearchParams({level:tpLevel,subject:tpSubject}),{headers:{cookie:ca}});
+ assert.equal(tpGet.status,200);const tpCatalog=await tpGet.json();assert.equal(tpCatalog.objectives[0].text,tpText);assert.deepEqual(tpCatalog.objectives[0].learningOutcomes,tpAE.titles);
+ const tpPreview=await req(ca,{action:'preview',input:{...input,level:tpLevel,subject:tpSubject}});assert.equal(tpPreview.status,200);const tpPlan=(await tpPreview.json()).plan;assert.equal(tpPlan.units[0].objectives[0].text,tpText);assert.equal(tpPlan.units[0].objectives[0].id,tpCatalog.objectives[0].id);
+ console.log('TP curriculum texts and expected learning checks passed');
  console.log('Calendar exclusion and teacher-directed unit ordering checks passed');
  console.log('Annual planning PostgreSQL + authenticated HTTP checks passed: real catalog, 27 OA, 4 units, 216 hours');
  if(process.env.ANNUAL_BROWSER_TEST==='1'){
@@ -68,12 +81,12 @@ try{
    await page.locator('.annualPlanning').waitFor({state:'visible',timeout:15000}).catch(async error=>{console.error('Annual UI did not render:',{url:page.url(),body:(await page.locator('body').innerText()).slice(0,2500)});throw error;});
    await page.locator('.annualFields label').filter({hasText:/^Nivel/}).locator('select').selectOption({label:real.level});await page.locator('.annualFields label').filter({hasText:/^Asignatura/}).locator('select').selectOption({label:real.subject});await page.locator('.annualFields label').filter({hasText:/^Curso o sección/}).locator('input').fill('4° A - prueba UI');
    await page.getByRole('button',{name:'18',exact:true}).click();await page.getByRole('button',{name:'19',exact:true}).click();
-   await page.locator('.annualMap select').first().waitFor();await page.getByRole('button',{name:'Generar distribución anual'}).click();await page.locator('.annualMetrics').waitFor();assert.match(await page.locator('.annualMetrics').innerText(),/216/);assert.match(await page.locator('.annualMetrics').innerText(),/27/);await page.getByRole('heading',{name:'Planificación clase a clase con IA'}).waitFor();assert.match(await page.locator('#annual-session-panel').innerText(),/108 sesiones previstas/);assert.equal(await page.getByRole('button',{name:'Generar año completo'}).isDisabled(),true);
-   assert.ok(await page.locator('.annualGantt tbody tr').count()>0);await page.getByRole('button',{name:/Bajar/}).first().click();await page.getByText('Unidades reordenadas. Guarda para conservar los cambios.').waitFor();const selector=page.locator('.annualMap select').first();await selector.selectOption({index:2});await page.waitForFunction(()=>!document.querySelector('.annualPlanning button.primary:disabled'));await page.getByRole('button',{name:'Guardar plan'}).waitFor();await page.getByRole('button',{name:'Guardar plan'}).click();await page.getByText('Planificación guardada en tu cuenta.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Generar año completo'}).isEnabled(),true);
+   await page.getByText('Todos los OA tienen unidad oficial vinculada.',{exact:true}).waitFor();await page.getByRole('button',{name:'Generar distribución anual'}).click();await page.locator('.annualMetrics').waitFor();assert.match(await page.locator('.annualMetrics').innerText(),/216/);assert.match(await page.locator('.annualMetrics').innerText(),/27/);await page.getByRole('heading',{name:'Planificación clase a clase con IA'}).waitFor();assert.match(await page.locator('#annual-session-panel').innerText(),/108 sesiones previstas/);assert.equal(await page.getByRole('button',{name:'Generar año completo'}).isDisabled(),true);
+   assert.ok(await page.locator('.annualGantt tbody tr').count()>0);await page.getByRole('button',{name:/Bajar/}).first().click();await page.getByText('Unidades reordenadas. Guarda para conservar los cambios.').waitFor();await page.waitForFunction(()=>!document.querySelector('.annualPlanning button.primary:disabled'));await page.getByRole('button',{name:'Guardar plan'}).waitFor();await page.getByRole('button',{name:'Guardar plan'}).click();await page.getByText('Planificación guardada en tu cuenta.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Generar año completo'}).isEnabled(),true);
    const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Descargar Excel'}).click()]);const XLSX=require('xlsx');const wb=XLSX.readFile(await download.path());assert.deepEqual(wb.SheetNames,['Resumen','Unidades','Gantt','Semanas']);assert.ok(XLSX.utils.sheet_to_json(wb.Sheets.Semanas,{header:1}).length>=41);
    await page.reload();await page.getByRole('button',{name:/Planificación Anual Inteligente/}).click();await page.getByRole('button',{name:/Matemática · 4° A - prueba UI · 2027/}).click();await page.locator('.annualMetrics').waitFor();assert.match(await page.locator('.annualMetrics').innerText(),/216/);
    await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('#educantay-mobile-section').isVisible(),true);assert.equal(await page.locator('.annualGrid').isVisible(),true);
-   console.log('Annual planning desktop/mobile UI, manual links, reopen and Excel export passed');
+   console.log('Annual planning desktop/mobile UI, full curricular linkage, reopen and Excel export passed');
    }finally{await browser.close();}
  }
 }finally{await prisma.$disconnect();}
