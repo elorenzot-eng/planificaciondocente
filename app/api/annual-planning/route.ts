@@ -8,8 +8,13 @@ const tpSubject=(m:(typeof tpModules)[number])=>`${m.specialty}${m.mention?` (${
 const tpCatalog=tpModules.filter(m=>m.oa.length>0).map(m=>({level:m.level,subject:tpSubject(m),specialty:m.specialty,mention:m.mention||null}));
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
 async function authorized(){const u=await getActiveSessionUser();return u&&(u.accountType==="INDIVIDUAL"||["SUPERADMIN","DIRECTOR","UTP","DOCENTE"].includes(u.role))?u:null;}
-export async function GET(){
+export async function GET(req:Request){
  const u=await authorized();if(!u)return json({error:"No autorizado"},401);
+ const url=new URL(req.url);const level=url.searchParams.get("level"),subject=url.searchParams.get("subject");
+ if(level&&subject){
+  const [objectives,units]=await Promise.all([prisma.learningObjective.findMany({where:{level,subject},select:{id:true,code:true},orderBy:{code:"asc"}}),prisma.curriculumUnit.findMany({where:{level,subject,active:true},select:{id:true,title:true,objectives:{select:{objectiveId:true}}},orderBy:{number:"asc"}})]);
+  return json({objectives,units:units.map(u=>({id:u.id,title:u.title,objectiveIds:u.objectives.map(o=>o.objectiveId)}))});
+ }
  const [catalog,plans]=await Promise.all([prisma.learningObjective.findMany({where:{subject:{not:null}},distinct:["level","subject"],select:{level:true,subject:true},orderBy:[{level:"asc"},{subject:"asc"}]}),prisma.annualPlan.findMany({where:{userId:u.id},select:{id:true,title:true,content:true,updatedAt:true},orderBy:{updatedAt:"desc"},take:100})]);
  return json({catalog:[...catalog,...tpCatalog],plans});
 }
