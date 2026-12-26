@@ -39,3 +39,10 @@
  .annualPlanning .annualGantt tr{break-inside:avoid}
  .annualPlanning .annualGanttActive{background:#e0eefb!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+.annualDateChips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.annualDateChips button{font-size:11px;border:1px solid #c5d9ea;border-radius:6px;background:#f1f7fd;padding:5px}
+.annualSequence{display:grid;gap:5px;margin-bottom:14px}
+.annualSequence>div{display:flex;align-items:center;gap:6px;border:1px solid #dce6f0;border-radius:7px;padding:6px}
+.annualSequence span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.annualSequence button{padding:4px 9px;border:1px solid #c1d4e7;border-radius:5px;background:#fff;cursor:pointer}
