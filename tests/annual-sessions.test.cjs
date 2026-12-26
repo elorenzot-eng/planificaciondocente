@@ -60,10 +60,11 @@ test('all 40 TP modules resolve exact seeded descriptions and expected-learning 
 
 
 test('Música 1° Medio: 38 weekly 90-minute sessions follow the verified MINEDUC unit durations and OA',async()=>{
- const {validateAnnualInput,buildAnnualPlan,verifiedAnnualUnits,annualSessions}=await load();
+ const {validateAnnualInput,buildAnnualPlan,verifiedAnnualUnits,verifiedAnnualObjectives,annualSessions}=await load();
  const seed=require('../scripts/catalogs/oa-1-2-medio.cjs').find(b=>b.level==='1° Medio'&&b.subject==='Música');
  const official=require('../scripts/catalogs/units-1-2-medio-verified.cjs').filter(u=>u.level==='1° Medio'&&u.subject==='Música');
  const objectives=seed.objectives.map(([code,text],i)=>({id:'o'+(i+1),code,text}));
+ assert.deepEqual(verifiedAnnualObjectives('1° Medio','Música',objectives.map(o=>({...o,text:'legacy'}))).map(o=>o.text),objectives.map(o=>o.text));
  assert.equal(objectives.length,7);assert.match(objectives[3].text,/voces/);assert.match(objectives[4].text,/improvisar/);
  const units=verifiedAnnualUnits('1° Medio','Música',objectives,official.map(u=>({number:u.number,id:'u'+u.number,title:u.title,objectiveIds:[]})));
  const plan=buildAnnualPlan(validateAnnualInput({...raw,level:'1° Medio',subject:'Música',calendarWeeks:40,excludedWeeks:[18,19],reserveWeeks:0,hoursPerWeek:2,sessionMinutes:90,dua:['compromiso','representacion','accion']}),objectives,units);
