@@ -15,8 +15,18 @@ export default function AnnualSessions({plan,planId,unitFilter,setUnitFilter,onB
   if(pending.length>1&&!window.confirm("Generar "+pending.length+" sesiones pendientes. Cada sesión IA utiliza una generación de tu cupo si corresponde. Puedes detener y continuar más adelante. ¿Continuar?"))return;
   lock.current=true;stop.current=false;setRunning(true);onBusy(true);setError("");let done=0;
   try{for(const session of pending){if(stop.current)break;setStatus("Generando sesión "+session.number+" · "+(done+1)+" de "+pending.length);
-    const r=await fetch("/api/annual-planning",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"generate-session",id:planId,sessionId:session.id})});
-    const data=await r.json();if(!r.ok)throw new Error(data.error||"No se pudo generar la sesión");
+    let data:{lesson:AnnualLesson;error?:string}|null=null;
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        const r=await fetch("/api/annual-planning",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"generate-session",id:planId,sessionId:session.id})});
+        const response=await r.json();
+        if(!r.ok){if(r.status>=400&&r.status<500)throw new Error(response.error||"No se pudo generar la sesión");if(attempt===2)throw new Error(response.error||"Error temporal del servidor");}
+        else{data=response;break;}
+      }catch(e){if(attempt===2||e instanceof Error&&e.message!=="Failed to fetch"&&e.message!=="Load failed"&&e.message!=="NetworkError when attempting to fetch resource.")throw e;}
+      if(mounted.current)setStatus("Conexión interrumpida en la sesión "+session.number+". Reintentando ("+(attempt+1)+"/2)…");
+      await new Promise(resolve=>setTimeout(resolve,1500*(attempt+1)));
+    }
+    if(!data)throw new Error("No se pudo recuperar la generación de la sesión "+session.number);
     if(mounted.current)onLesson(session.id,data.lesson);done++;
   }if(mounted.current)setStatus(done+" sesiones guardadas. "+(stop.current?"Proceso detenido; puedes continuar después.":"Generación finalizada."));
   }catch(e){if(mounted.current){setError(e instanceof Error?e.message:"No se pudo generar la sesión");setStatus(done+" sesiones nuevas guardadas. Puedes continuar desde las pendientes.");}}
