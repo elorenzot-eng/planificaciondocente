@@ -34,6 +34,7 @@ const structuredData = {
 
 export const metadata = {
   metadataBase: new URL("https://educantay.cl"),
+  icons: { icon: [{url:"/educantay-favicon.svg",type:"image/svg+xml",sizes:"any"}], shortcut:"/educantay-favicon.svg", apple:"/educantay-favicon.svg" },
   title: {
     default: "Planificación Docente con IA en Chile | EducAntay",
     template: "%s | EducAntay",
