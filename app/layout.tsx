@@ -47,6 +47,7 @@ export const metadata = {
     description: "Planificación anual, clases, evaluaciones con dificultad personalizable y material pedagógico para docentes de Chile.",
     url: "https://educantay.cl",
     siteName: "EducAntay",
+    images: [{url:"/educantay-docente-hero.webp",width:1000,height:750,alt:"EducAntay: planificación docente con IA"}],
     locale: "es_CL",
     type: "website",
   },
