@@ -4,6 +4,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const routes = [
     "",
     "/planificacion-docente-ia",
+    "/planificacion-anual-ia",
+    "/planificaciones-clase-a-clase",
+    "/ensayos-simce-ia",
+    "/ensayos-paes-ia",
     "/evaluaciones-con-ia",
     "/material-educativo-ia",
     "/planificaciones-mineduc",
