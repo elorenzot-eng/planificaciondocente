@@ -20,7 +20,7 @@ try{
  const input={year:2027,level,subject,course:'CI A',firstMonday:'2027-03-01',calendarWeeks:4,hoursPerWeek:3,excludedWeeks:[2],reserveWeeks:1,notes:'CI'};
  const individual=await prisma.user.create({data:{name:'Individual',email:'annual-individual@example.invalid',role:'DOCENTE',accountType:'INDIVIDUAL',organizationId:org.id}});
  const ci=await token(individual.id);
- assert.equal((await req(ci)).status,403,'Individual without subscription must not read annual plans');
+ const lockedCatalog=await req(ci);assert.equal(lockedCatalog.status,200);const lockedData=await lockedCatalog.json();assert.equal(lockedData.canGenerate,false);assert.deepEqual(lockedData.plans,[]);assert.ok(lockedData.catalog.some(c=>c.level===level&&c.subject===subject));
  assert.equal((await req(ci,{action:'preview',input})).status,403,'Individual without subscription must not generate annual plan');
  assert.equal((await req(ci,{action:'save',input})).status,403,'Individual without subscription must not save annual plan');
  await prisma.user.update({where:{id:individual.id},data:{subscriptionStatus:'TRIAL',trialEndsAt:new Date(Date.now()+86400000)}});
@@ -29,6 +29,7 @@ try{
  assert.equal((await req(ci,{action:'preview',input})).status,403,'Expired subscription must deny annual planning');
  await prisma.user.update({where:{id:individual.id},data:{subscriptionStatus:'ACTIVE',subscriptionEndsAt:new Date(Date.now()+86400000)}});
  assert.equal((await req(ci,{action:'preview',input})).status,200,'Active subscription must allow annual planning');
+ assert.equal((await (await req(ci)).json()).canGenerate,true);
  const preview=await req(ca,{action:'preview',input});assert.equal(preview.status,200);const pp=await preview.json();assert.equal(pp.plan.teachingHours,6);assert.equal(pp.plan.objectiveCount,1);
  const created=await req(ca,{action:'save',input});assert.equal(created.status,201);const saved=await created.json();assert.ok(saved.id);
  const listed=await req(ca);assert.equal(listed.status,200);assert.ok((await listed.json()).plans.some(p=>p.id===saved.id));
@@ -49,6 +50,11 @@ try{
  const ids=new Map();for(const [code,text] of real.objectives){const o=await prisma.learningObjective.create({data:{code,text,level:real.level,subject:real.subject,source:'Catálogo de EducAntay',sourceUrl:real.sourceUrl}});ids.set(code,o.id);}
  for(const unit of realUnits)await prisma.curriculumUnit.create({data:{number:unit.number,title:unit.title,level:real.level,subject:real.subject,source:'Catálogo de EducAntay',sourceUrl:unit.sourceUrl,objectives:{create:(unit.objectiveCodes||[]).filter(code=>ids.has(code)).map(code=>({objectiveId:ids.get(code)}))}}});
  const realInput={...input,level:real.level,subject:real.subject,course:'4° A',calendarWeeks:40,hoursPerWeek:6,excludedWeeks:[18,19],reserveWeeks:2};
+ await prisma.user.update({where:{id:individual.id},data:{subscriptionEndsAt:new Date(Date.now()-86400000)}});
+ const expiredCatalog=await req(ci);assert.equal(expiredCatalog.status,200);const expiredData=await expiredCatalog.json();assert.equal(expiredData.canGenerate,false);assert.ok(expiredData.catalog.some(c=>c.level===real.level&&c.subject===real.subject));assert.deepEqual(expiredData.plans,[]);
+ const expiredDetail=await fetch(base+'?'+new URLSearchParams({level:real.level,subject:real.subject}),{headers:{cookie:ci}});assert.equal(expiredDetail.status,200);assert.equal((await expiredDetail.json()).objectives.length,27);
+ assert.equal((await req(ci,{action:'preview',input:realInput})).status,403);
+ assert.equal((await req(ci,{action:'save',input:realInput})).status,403);
  const response=await req(ca,{action:'preview',input:realInput});assert.equal(response.status,200);const realPlan=(await response.json()).plan;assert.equal(realPlan.objectiveCount,27);assert.equal(realPlan.teachingHours,216);assert.equal(realPlan.units.filter(u=>u.id!=='unlinked').length,4);assert.equal(realPlan.unlinkedCount,0);assert.ok(realPlan.units.every(u=>u.hours>0));
  const orderedIds=realPlan.units.filter(u=>u.id!=='unlinked'&&u.hours>0).map(u=>u.id).reverse();
  const orderedResponse=await req(ca,{action:'preview',input:{...realInput,unitOrder:orderedIds}});
@@ -76,7 +82,17 @@ try{
  console.log('Annual planning PostgreSQL + authenticated HTTP checks passed: real catalog, 27 OA, 4 units, 216 hours');
  if(process.env.ANNUAL_BROWSER_TEST==='1'){
    const {chromium}=await import('playwright');const browser=await chromium.launch({headless:true});
-   try{const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});await context.addCookies([{name:'pd_session',value:ca.slice('pd_session='.length),url:'http://127.0.0.1:3100'}]);const page=await context.newPage();await page.goto('http://127.0.0.1:3100/');
+   try{
+   const lockedContext=await browser.newContext({viewport:{width:1440,height:1000}});
+   await lockedContext.addCookies([{name:'pd_session',value:ci.slice('pd_session='.length),url:'http://127.0.0.1:3100'}]);
+   const lockedPage=await lockedContext.newPage();await lockedPage.goto('http://127.0.0.1:3100/');
+   await lockedPage.getByRole('button',{name:/Planificación Anual Inteligente/}).first().click({timeout:90000});
+   await lockedPage.getByText(/Puedes consultar el catálogo curricular/).waitFor();
+   await lockedPage.locator('.annualFields label').filter({hasText:/^Nivel/}).locator('select').selectOption({label:real.level});
+   await lockedPage.locator('.annualFields label').filter({hasText:/^Asignatura/}).locator('select').selectOption({label:real.subject});
+   assert.equal(await lockedPage.getByRole('button',{name:'Generar distribución anual'}).isDisabled(),true);
+   await lockedContext.close();
+   const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});await context.addCookies([{name:'pd_session',value:ca.slice('pd_session='.length),url:'http://127.0.0.1:3100'}]);const page=await context.newPage();await page.goto('http://127.0.0.1:3100/');
    await page.getByRole('button',{name:/Planificación Anual Inteligente/}).first().click({timeout:90000});
    await page.locator('.annualPlanning').waitFor({state:'visible',timeout:15000}).catch(async error=>{console.error('Annual UI did not render:',{url:page.url(),body:(await page.locator('body').innerText()).slice(0,2500)});throw error;});
    await page.locator('.annualFields label').filter({hasText:/^Nivel/}).locator('select').selectOption({label:real.level});await page.locator('.annualFields label').filter({hasText:/^Asignatura/}).locator('select').selectOption({label:real.subject});await page.locator('.annualFields label').filter({hasText:/^Curso o sección/}).locator('input').fill('4° A - prueba UI');
@@ -90,3 +106,4 @@ try{
    }finally{await browser.close();}
  }
 }finally{await prisma.$disconnect();}
+
