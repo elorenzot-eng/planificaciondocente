@@ -1,15 +1,34 @@
-import { NextResponse } from "next/server";
+import { NextResponse,after } from "next/server";
+import type {Prisma} from "@prisma/client";
 import {assessmentVisualSvg,safeRaster,visualModes,visualMatchesMode,normalizeAssessmentVisual,assessmentVisualInstruction,type VisualMode} from "../../../lib/assessment-visual";
 import {parseDifficulty,difficultyCounts,difficultyMatches,difficultyBands,isWrittenAssessment} from "../../../lib/assessment-difficulty";
 import { prisma } from "../../../lib/prisma";
 import { generateEducationalImage } from "../../../lib/generate-educational-image";
 import { getSession } from "../../../lib/auth";
-import {reserveAiUse,releaseAiUse} from "../../../lib/ai-entitlement";
+import {reserveAiUse,releaseAiUse,checkAiEntitlement} from "../../../lib/ai-entitlement";
 
 async function currentUser(){const s=await getSession();if(!s?.id)return null;const u=await prisma.user.findUnique({where:{id:String(s.id)},select:{id:true,role:true,accountType:true,active:true,organizationId:true,schoolId:true}});return u?.active?u:null}
 function outputText(data:any){if(typeof data?.output_text==="string")return data.output_text;return (data?.output||[]).flatMap((o:any)=>o.content||[]).filter((c:any)=>c.type==="output_text").map((c:any)=>c.text).join("")}
-export async function GET(){
+export async function GET(req:Request){
  const u=await currentUser();if(!u)return NextResponse.json({error:"No autorizado"},{status:401});
+ const jobId=req?new URL(req.url).searchParams.get("jobId"):null;
+ if(jobId){
+  const job=await prisma.assessmentGenerationJob.findFirst({where:{id:jobId,userId:u.id}});
+  if(!job)return NextResponse.json({error:"Solicitud de evaluación no encontrada."},{status:404});
+  if(job.status==="RUNNING"&&Date.now()-job.createdAt.getTime()>7*60_000){
+   await prisma.assessmentGenerationJob.updateMany({where:{id:jobId,userId:u.id,status:"RUNNING"},data:{status:"FAILED",error:"La generación se interrumpió. Puedes iniciar una nueva; no se descontó cupo."}});
+   const latest=await prisma.assessmentGenerationJob.findFirst({where:{id:jobId,userId:u.id}});
+   if(latest?.status!=="COMPLETED")return NextResponse.json({status:"FAILED",error:latest?.error||"La generación se interrumpió."});
+   const assessment=await prisma.assessment.findFirst({where:{id:latest.assessmentId!,userId:u.id},include:{course:true,objectives:{include:{objective:true}},result:true}});
+   return NextResponse.json({status:"COMPLETED",assessment,warning:latest.warning});
+  }
+  if(job.status==="COMPLETED"){
+   const assessment=await prisma.assessment.findFirst({where:{id:job.assessmentId!,userId:u.id},include:{course:true,objectives:{include:{objective:true}},result:true}});
+   if(!assessment)return NextResponse.json({status:"FAILED",error:"La evaluación guardada ya no está disponible."});
+   return NextResponse.json({status:"COMPLETED",assessment,warning:job.warning});
+  }
+  return NextResponse.json({status:job.status,error:job.error});
+ }
  const where:any={academicYear:{year:2027}};if(u.role==="DOCENTE"){if(!u.schoolId)return NextResponse.json({error:"Usuario docente sin establecimiento"},{status:403});where.schoolId=u.schoolId;if(u.accountType!=="INDIVIDUAL")where.teachingAssignments={some:{teacherId:u.id}}}else if(u.role==="DIRECTOR"||u.role==="UTP"){if(!u.schoolId)return NextResponse.json({error:"Usuario sin establecimiento"},{status:403});where.schoolId=u.schoolId}else if(u.role==="SOSTENEDOR"){if(!u.organizationId)return NextResponse.json({error:"Usuario sin organización"},{status:403});where.school={organizationId:u.organizationId}};
  const courses=await prisma.course.findMany({where,include:{teachingAssignments:{where:u.role==="DOCENTE"?{teacherId:u.id}:{},select:{subject:true,teacherId:true}},academicYear:true},orderBy:{name:"asc"}});
  const objectives=await prisma.learningObjective.findMany({include:{moduleLinks:{include:{module:true}}},orderBy:[{level:"asc"},{subject:"asc"},{code:"asc"}]}); const tpModules=await prisma.curriculumModule.findMany({where:{active:true},include:{objectives:{include:{objective:true}},units:{where:{active:true},include:{objectives:{include:{objective:true}}},orderBy:{number:"asc"}}},orderBy:[{specialty:"asc"},{level:"asc"},{code:"asc"}]});
@@ -18,7 +37,32 @@ export async function GET(){
 }
 export async function POST(req:Request){
  const u=await currentUser();if(!u)return NextResponse.json({error:"No autorizado"},{status:401});if(!process.env.OPENAI_API_KEY)return NextResponse.json({error:"OPENAI_API_KEY no configurada"},{status:503});
- const b=await req.json();const course=await prisma.course.findUnique({where:{id:String(b.courseId||"")},include:{teachingAssignments:true,school:true}});if(!course)return NextResponse.json({error:"Curso no encontrado"},{status:404});
+ const b=await req.json();
+ if(b.jobId!==undefined){
+  const jobId=String(b.jobId);
+  if(!/^[a-zA-Z0-9-]{20,80}$/.test(jobId))return NextResponse.json({error:"Identificador de solicitud inválido."},{status:400});
+  const existing=await prisma.assessmentGenerationJob.findUnique({where:{id:jobId}});
+  if(existing)return existing.userId===u.id?NextResponse.json({jobId,status:existing.status},{status:202}):NextResponse.json({error:"Solicitud no autorizada."},{status:403});
+  const entitlement=await checkAiEntitlement(u.id);
+  if(!entitlement.ok)return NextResponse.json({error:entitlement.error},{status:402});
+  const created=await prisma.assessmentGenerationJob.createMany({data:[{id:jobId,userId:u.id}],skipDuplicates:true});
+  if(created.count===1){
+   after(async()=>{
+    try{
+     const response=await generateAssessment(u,b,jobId);
+     if(response.status!==201){const data=await response.json();await prisma.assessmentGenerationJob.updateMany({where:{id:jobId,userId:u.id,status:"RUNNING"},data:{status:"FAILED",error:String(data.error||"No se pudo generar la evaluación.")}})}
+    }catch(error){console.error("[ai-assessment] job_failed",error);await prisma.assessmentGenerationJob.updateMany({where:{id:jobId,userId:u.id,status:"RUNNING"},data:{status:"FAILED",error:"La generación se interrumpió. Puedes intentarlo nuevamente."}}).catch(()=>{})}
+   });
+  }else{
+   const concurrent=await prisma.assessmentGenerationJob.findUnique({where:{id:jobId}});
+   if(concurrent?.userId!==u.id)return NextResponse.json({error:"Solicitud no autorizada."},{status:403});
+  }
+  return NextResponse.json({jobId,status:"RUNNING"},{status:202});
+ }
+ return generateAssessment(u,b);
+}
+async function generateAssessment(u:NonNullable<Awaited<ReturnType<typeof currentUser>>>,b:any,jobId?:string){
+ const course=await prisma.course.findUnique({where:{id:String(b.courseId||"")},include:{teachingAssignments:true,school:true}});if(!course)return NextResponse.json({error:"Curso no encontrado"},{status:404});
  if(u.role==="SOSTENEDOR"&&course.school.organizationId!==u.organizationId)return NextResponse.json({error:"Curso no autorizado"},{status:403});if(u.accountType!=="INDIVIDUAL"&&(u.role==="DIRECTOR"||u.role==="UTP"||u.role==="DOCENTE")&&(!u.schoolId||course.schoolId!==u.schoolId))return NextResponse.json({error:"Curso no autorizado"},{status:403});if(u.accountType==="INDIVIDUAL"&&course.schoolId!==u.schoolId)return NextResponse.json({error:"Curso personal no autorizado"},{status:403});
  const subject=String(b.subject||"").trim();const moduleId=String(b.moduleId||"").trim();if(u.role==="DOCENTE"&&u.accountType!=="INDIVIDUAL"&&!course.teachingAssignments.some(a=>a.teacherId===u.id&&(a.subject===subject||!!moduleId)))return NextResponse.json({error:"No tienes esta asignación docente"},{status:403});
  const ids=Array.isArray(b.objectiveIds)?b.objectiveIds.map(String):[];const objectives=moduleId?await prisma.learningObjective.findMany({where:{id:{in:ids},moduleLinks:{some:{moduleId,module:{active:true}}}}}):await prisma.learningObjective.findMany({where:{id:{in:ids},level:course.level,subject}});if(!objectives.length)return NextResponse.json({error:"Selecciona al menos un OA oficial"},{status:400});if(moduleId){const module=await prisma.curriculumModule.findFirst({where:{id:moduleId,active:true}});if(!module)return NextResponse.json({error:"Módulo TP oficial no encontrado"},{status:400});}
@@ -31,7 +75,7 @@ export async function POST(req:Request){
  const maxVisuals=b.maxVisuals===undefined?4:b.maxVisuals;
  if(!visualModes.includes(visualMode)||!Number.isInteger(maxVisuals)||maxVisuals<1||maxVisuals>4)return NextResponse.json({error:"Configuración visual inválida (selecciona entre 1 y 4 recursos)."}, {status:400});
  const prompt=(withImages:boolean)=>`Genera una evaluación escolar chilena en español. Curso: ${course.name}. Asignatura: ${subject}. Tipo: ${type}. Instrumento: ${instrument}. ${instrumentInstruction} ${compositionText} ${scoreText} ${adaptationText} ${complexityText} Duración: ${duration}. Referencias curriculares MINEDUC seleccionadas: ${objectives.map(o=>o.code+": "+o.text).join(" | ")}. Úsalas para crear una evaluación original y alineada curricularmente. No inventes códigos OA ni atribuyas a MINEDUC textos generados por la IA. Indicaciones del docente: ${instructions||"ninguna"}. Datos de encabezado definidos por el docente: colegio "${header.schoolName||"sin especificar"}"; departamento "${header.department||"sin especificar"}"; año escolar "${header.schoolYear}"; rótulo "${header.assessmentLabel}"; profesor(a) "${header.teacherName||"sin especificar"}". Devuelve SOLO JSON válido con: titulo, instrucciones, puntajeTotal, instrumento, criterios, escala, tablaEspecificaciones (array de objetos con oa, habilidad, items, puntaje), items (array de objetos con numero,tipo,enunciado,alternativas array,respuestaCorrecta,puntaje,oa${targetCounts?",dificultad":""}), pautaCorreccion, nivelesLogro (array de objetos con nivel,desde,hasta,descripcion), configuracionSumativa (objeto con puntajeTotal,porcentajeExigencia,puntajeAprobacion), observaciones. ${assessmentVisualInstruction(withImages,visualMode,Math.min(maxVisuals,questions))} Asegura trazabilidad OA y respeta todos los parámetros definidos por el docente.`;
- const entitlement=await reserveAiUse(u.id);if(!entitlement.ok)return NextResponse.json({error:entitlement.error},{status:402});let generationSucceeded=false;
+ const entitlement=jobId?{ok:true,reserved:false,error:undefined}:await reserveAiUse(u.id);if(!entitlement.ok)return NextResponse.json({error:entitlement.error},{status:402});let generationSucceeded=false;
  try{
  let generated:any=null;
  let warning="";
@@ -80,7 +124,13 @@ export async function POST(req:Request){
   generated=candidate;break;
  }
  if(!generated)return NextResponse.json({error:lastFailure+" No se descontará tu cupo."},{status:502});
- const assessment=await prisma.assessment.create({data:{title:String(generated.titulo||`Evaluación ${subject} · ${course.name}`),type:type as any,track:course.track,content:{...generated,encabezado:header,sourcePlanningId:b.sourcePlanningId?String(b.sourcePlanningId):null},userId:u.id,courseId:course.id,academicYearId:course.academicYearId,objectives:{create:objectives.map(o=>({objectiveId:o.id}))}},include:{course:true,objectives:{include:{objective:true}},result:true}});generationSucceeded=true;return NextResponse.json({assessment,...(warning?{warning}:{})},{status:201});}catch(e){console.error("[ai-assessment] unexpected generation error",e);return NextResponse.json({error:"Ocurrió un error inesperado al generar la evaluación. Tu cupo IA no será descontado."},{status:500})}finally{if(entitlement.reserved&&!generationSucceeded)await releaseAiUse(u.id)}
+ const save=(db:Prisma.TransactionClient)=>db.assessment.create({data:{title:String(generated.titulo||`Evaluación ${subject} · ${course.name}`),type:type as any,track:course.track,content:{...generated,encabezado:header,sourcePlanningId:b.sourcePlanningId?String(b.sourcePlanningId):null},userId:u.id,courseId:course.id,academicYearId:course.academicYearId,objectives:{create:objectives.map(o=>({objectiveId:o.id}))}},include:{course:true,objectives:{include:{objective:true}},result:true}});
+ const assessment=jobId?await prisma.$transaction(async tx=>{
+  const job=await tx.assessmentGenerationJob.updateMany({where:{id:jobId,userId:u.id,status:"RUNNING"},data:{status:"COMPLETED",warning:warning||null}});
+  if(job.count!==1)throw Error("Assessment job no longer active");
+  const charge=await reserveAiUse(u.id,tx);if(!charge.ok)throw Error(charge.error||"Sin cupo IA disponible");
+  const saved=await save(tx);await tx.assessmentGenerationJob.update({where:{id:jobId},data:{assessmentId:saved.id}});return saved;
+ }):await save(prisma);generationSucceeded=true;return NextResponse.json({assessment,...(warning?{warning}:{})},{status:201});}catch(e){console.error("[ai-assessment] unexpected generation error",e);return NextResponse.json({error:"Ocurrió un error inesperado al generar la evaluación. Tu cupo IA no será descontado."},{status:500})}finally{if(entitlement.reserved&&!generationSucceeded)await releaseAiUse(u.id)}
 }
 export async function PATCH(req:Request){
  const u=await currentUser();if(!u)return NextResponse.json({error:"No autorizado"},{status:401});
