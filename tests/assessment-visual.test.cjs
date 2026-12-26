@@ -48,5 +48,5 @@ test("visual request, validation, saved uploads and both export formats are wire
  assert.ok(api.includes("visualItems.length>(includeImages"));
  assert.ok(api.includes("assessmentVisualSvg(item.visual)"));
  assert.ok(api.includes("!safeRaster(image)"));
- assert.ok(api.includes("generated.configuracionVisual"));
+ assert.ok(api.includes("candidate.configuracionVisual"));
 });
