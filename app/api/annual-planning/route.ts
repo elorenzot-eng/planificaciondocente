@@ -16,8 +16,7 @@ async function annualTpCatalog(module:(typeof tpModules)[number]){
  return {objectives,units:[{id:`tp-unit:${module.code}`,title:module.name,objectiveIds:objectives.map(o=>o.id)}]};
 }
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
-async function authorized(){
- const u=await getActiveSessionUser();
+async function authorized(u:Awaited<ReturnType<typeof getActiveSessionUser>>){
  if(!u||!(u.accountType==="INDIVIDUAL"||["SUPERADMIN","DIRECTOR","UTP","DOCENTE"].includes(u.role)))return null;
  if(u.accountType!=="INDIVIDUAL")return u;
  const subscription=await prisma.user.findUnique({where:{id:u.id},select:{subscriptionStatus:true,trialEndsAt:true,subscriptionEndsAt:true}});
@@ -30,18 +29,19 @@ function accessError(u:Awaited<ReturnType<typeof authorized>>){
  return u==="SUBSCRIPTION_REQUIRED"?json({error:"Necesitas una licencia o prueba vigente para usar la planificación anual. Revisa Mi cuenta y suscripción."},403):json({error:"No autorizado"},401);
 }
 export async function GET(req:Request){
- const u=await authorized();if(!u||u==="SUBSCRIPTION_REQUIRED")return accessError(u);
+ const user=await getActiveSessionUser();const access=await authorized(user);if(!access||!user)return accessError(null);
+ const canGenerate=access!=="SUBSCRIPTION_REQUIRED";const u=user;
  const url=new URL(req.url);const level=url.searchParams.get("level"),subject=url.searchParams.get("subject");
  if(level&&subject){
   const tp=tpModules.find(m=>m.level===level&&tpSubject(m)===subject);if(tp)return json(await annualTpCatalog(tp));
   const [objectives,units]=await Promise.all([prisma.learningObjective.findMany({where:{level,subject},select:{id:true,code:true,text:true},orderBy:{code:"asc"}}),prisma.curriculumUnit.findMany({where:{level,subject,active:true},select:{id:true,number:true,title:true,objectives:{select:{objectiveId:true}}},orderBy:{number:"asc"}})]);
   return json({objectives,units:verifiedAnnualUnits(level,subject,objectives,units.map(u=>({id:u.id,number:u.number,title:u.title,objectiveIds:u.objectives.map(o=>o.objectiveId)})))});
  }
- const [catalog,plans]=await Promise.all([prisma.learningObjective.findMany({where:{subject:{not:null}},distinct:["level","subject"],select:{level:true,subject:true},orderBy:[{level:"asc"},{subject:"asc"}]}),prisma.annualPlan.findMany({where:{userId:u.id},select:{id:true,title:true,content:true,updatedAt:true},orderBy:{updatedAt:"desc"},take:100})]);
- return json({catalog:[...catalog,...tpCatalog],plans});
+ const [catalog,plans]=await Promise.all([prisma.learningObjective.findMany({where:{subject:{not:null}},distinct:["level","subject"],select:{level:true,subject:true},orderBy:[{level:"asc"},{subject:"asc"}]}),canGenerate?prisma.annualPlan.findMany({where:{userId:u.id},select:{id:true,title:true,content:true,updatedAt:true},orderBy:{updatedAt:"desc"},take:100}):Promise.resolve([])]);
+ return json({catalog:[...catalog,...tpCatalog],plans,canGenerate,accessMessage:canGenerate?null:"Puedes consultar el catálogo curricular. Para generar o guardar planificaciones necesitas una licencia o prueba vigente."});
 }
 export async function POST(req:Request){
- const u=await authorized();if(!u||u==="SUBSCRIPTION_REQUIRED")return accessError(u);
+ const u=await authorized(await getActiveSessionUser());if(!u||u==="SUBSCRIPTION_REQUIRED")return accessError(u);
  let body:any,input;try{body=await req.json();if(body?.action==="generate-session")return await generateSession(u.id,body);input=validateAnnualInput(body.input);if(!["preview","save"].includes(body.action))throw new Error("Operación inválida");}catch(e){return json({error:e instanceof Error?e.message:"Datos inválidos"},400);}
  const tpModule=tpModules.find(m=>m.level===input.level&&tpSubject(m)===input.subject);
  if(input.level.endsWith("Medio TP")&&!tpModule)return json({error:"Módulo TP no disponible en el catálogo."},400);
@@ -111,4 +111,5 @@ async function generateSession(userId:string,body:{id?:unknown;sessionId?:unknow
  }catch{return json({error:"La IA no entregó una sesión válida. Reintenta; no se descontará el cupo."},502);}
  finally{if(entitlement.reserved&&!succeeded)await releaseAiUse(userId);}
 }
+
 
