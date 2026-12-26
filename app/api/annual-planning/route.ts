@@ -18,7 +18,8 @@ async function annualTpCatalog(module:(typeof tpModules)[number]){
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
 async function authorized(u:Awaited<ReturnType<typeof getActiveSessionUser>>){
  if(!u||!(u.accountType==="INDIVIDUAL"||["SUPERADMIN","DIRECTOR","UTP","DOCENTE"].includes(u.role)))return null;
- if(u.accountType!=="INDIVIDUAL")return u;
+ // SUPERADMIN can validate the annual planning engine without an individual subscription.
+ if(u.role==="SUPERADMIN"||u.accountType!=="INDIVIDUAL")return u;
  const subscription=await prisma.user.findUnique({where:{id:u.id},select:{subscriptionStatus:true,trialEndsAt:true,subscriptionEndsAt:true}});
  const now=Date.now();
  const trial=subscription?.subscriptionStatus==="TRIAL"&&!!subscription.trialEndsAt&&subscription.trialEndsAt.getTime()>now;
