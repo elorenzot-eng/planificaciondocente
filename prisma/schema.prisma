@@ -91,6 +91,7 @@ model User {
   organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
   school School? @relation(fields:[schoolId],references:[id])
   plannings Planning[]
+  annualPlans AnnualPlan[]
   assessments Assessment[]
   learningResources LearningResource[]
   supportMaterials SupportMaterial[]
@@ -686,4 +687,15 @@ model CommercialEmailConsent {
  userId String @id
  optedIn Boolean @default(false)
  updatedAt DateTime @updatedAt
+}
+
+model AnnualPlan {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  title String
+  content Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId,updatedAt])
 }

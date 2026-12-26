@@ -5,6 +5,8 @@ on:
     paths:
       - 'prisma/schema.prisma'
       - 'prisma/manual-migrations/**'
+      - 'app/api/annual-planning/**'
+      - 'scripts/annual-planning-db-check.mjs'
       - '.github/workflows/recursos-ia-db-check.yml'
   workflow_dispatch:
 jobs:
@@ -55,3 +57,21 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/manual-migrations/20261020_learning_resource.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='LearningResource'" | grep -qx 1
           npx prisma db push --skip-generate
+      - name: Test annual planning against migrated PostgreSQL and authenticated API
+        env:
+          AUTH_SECRET: annual-ci-test-only-local-secret-0123456789
+          ANNUAL_PLANNING_TEST_ONLY: '1'
+          ANNUAL_BROWSER_TEST: '1'
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+          npx prisma generate
+          npm run dev -- --hostname 127.0.0.1 --port 3100 > /tmp/annual-next.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; tail -50 /tmp/annual-next.log' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/api/annual-planning | grep -qx 401; then break; fi
+            sleep 2
+          done
+          node scripts/annual-planning-db-check.mjs
