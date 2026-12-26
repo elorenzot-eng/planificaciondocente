@@ -20,3 +20,22 @@
   .annualPlanning .annualTable tr {break-inside:avoid;page-break-inside:avoid}
   .annualPlanning h2,.annualPlanning h3 {break-after:avoid;page-break-after:avoid}
 }
+
+/* Monthly Gantt for the annual learning-unit distribution. */
+.annualGantt{overflow-x:auto;margin:12px 0 20px}
+.annualGantt table{width:100%;border-collapse:collapse;font-size:12px;min-width:650px}
+.annualGantt th,.annualGantt td{border:1px solid #d7e2ee;padding:8px 5px;text-align:center}
+.annualGantt thead th{background:#e9f2fb;color:#153e65}
+.annualGantt tbody th{text-align:left;min-width:180px;max-width:260px;overflow-wrap:anywhere;font-weight:600}
+.annualGantt th small{display:block;font-weight:400}
+.annualGanttActive{background:#c9e6fc;color:#104d7b;font-weight:700}
+@page{size:A4 landscape;margin:10mm}
+@media print{
+ .annualPlanning .annualGantt{overflow:visible!important}
+ .annualPlanning .annualGantt table{min-width:0!important;width:100%;table-layout:fixed;font-size:7pt}
+ .annualPlanning .annualGantt th,.annualPlanning .annualGantt td{padding:1.5mm 1mm;overflow-wrap:anywhere}
+ .annualPlanning .annualGantt tbody th{min-width:0;max-width:none;width:22%}
+ .annualPlanning .annualGantt thead{display:table-header-group}
+ .annualPlanning .annualGantt tr{break-inside:avoid}
+ .annualPlanning .annualGanttActive{background:#e0eefb!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
