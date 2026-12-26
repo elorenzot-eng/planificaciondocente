@@ -1,0 +1,26 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const {readFileSync}=require('node:fs');const {stripTypeScriptTypes}=require('node:module');
+test('annual AI API enforces ownership, quota, exact output, recovery and idempotent reuse',async()=>{
+ const lib=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('lib/annual-planning.ts','utf8'))).toString('base64'));
+ const input=lib.validateAnnualInput({year:2027,level:'CI',subject:'Math',course:'A',firstMonday:'2027-03-01',calendarWeeks:2,hoursPerWeek:2,excludedWeeks:[],reserveWeeks:0,notes:'',sessionMinutes:90,dua:['accion']});
+ const plan=lib.buildAnnualPlan(input,[{id:'o',code:'OA 1',text:'Objetivo de prueba'}],[{id:'u',title:'Unidad',objectiveIds:['o']}]);
+ let row={id:'p',userId:'a',content:plan,updatedAt:new Date()},user={id:'a',role:'DOCENTE',accountType:'INDIVIDUAL'},subscription={subscriptionStatus:'ACTIVE',subscriptionEndsAt:new Date(Date.now()+100000)},quota=true,claimed=0,refunded=0,aiCalls=0,conflict=false;
+ const valid={titulo:'Clase',objetivoClase:'Aplicar',indicadores:['Resuelve'],inicio:{minutos:15,actividadesDocente:'Guía',actividadesEstudiantes:'Explora'},desarrollo:{minutos:60,actividadesDocente:'Guía',actividadesEstudiantes:'Practica'},cierre:{minutos:15,actividadesDocente:'Evalúa',actividadesEstudiantes:'Responde'},recursos:['Guía'],evaluacionFormativa:'Preguntas',dua:['Alternativas'],evidencia:'Ejercicio',ticketSalida:'Pregunta'};
+ let aiOutput=valid;
+ const mocks={...lib,NextResponse:{json:(data,opts)=>Response.json(data,opts)},tpModules:[],prisma:{user:{findUnique:async()=>subscription},annualPlan:{findFirst:async({where})=>where.id===row.id&&where.userId===row.userId?row:null,updateMany:async({where,data})=>{if(conflict||where.updatedAt!==row.updatedAt)return {count:0};row={...row,...data,updatedAt:new Date()};return {count:1};}}},getActiveSessionUser:async()=>user,reserveAiUse:async()=>{if(!quota)return {ok:false,error:'Sin cupo'};claimed++;return {ok:true,reserved:true}},releaseAiUse:async()=>{refunded++}};
+ globalThis.__annualApiMock=mocks;const originalFetch=globalThis.fetch,oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='test-only';
+ globalThis.fetch=async()=>{aiCalls++;return Response.json({output_text:JSON.stringify(aiOutput)});};
+ try{
+  const source=readFileSync('app/api/annual-planning/route.ts','utf8').replace(/^import .*;\n/gm,'');
+  const pre='const {NextResponse,prisma,getActiveSessionUser,annualSessions,buildAnnualPlan,validateAnnualInput,validateAnnualLesson,tpModules,reserveAiUse,releaseAiUse}=globalThis.__annualApiMock;\n';
+  const {POST}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(pre+source)).toString('base64'));
+  const call=(sessionId='s1',id='p')=>POST(new Request('http://test/api/annual-planning',{method:'POST',body:JSON.stringify({action:'generate-session',id,sessionId})}));
+  user=null;assert.equal((await call()).status,401);user={id:'a',role:'DOCENTE',accountType:'INDIVIDUAL'};
+  subscription={subscriptionStatus:'ACTIVE',subscriptionEndsAt:new Date(Date.now()-1000)};assert.equal((await call()).status,403);subscription={subscriptionStatus:'ACTIVE',subscriptionEndsAt:new Date(Date.now()+100000)};
+  assert.equal((await call('s1','other')).status,404);assert.equal((await call('s999')).status,404);assert.equal(aiCalls,0);
+  quota=false;assert.equal((await call()).status,402);quota=true;assert.equal(aiCalls,0);
+  aiOutput={...valid,cierre:{...valid.cierre,minutos:1}};assert.equal((await call()).status,502);assert.equal(refunded,1);assert.equal(row.content.lessons,undefined);
+  aiOutput=valid;conflict=true;assert.equal((await call()).status,409);assert.equal(refunded,2);conflict=false;
+  assert.equal((await call()).status,201);assert.equal(row.content.lessons.s1.titulo,'Clase');assert.equal(claimed,3);
+  const reused=await call();assert.equal(reused.status,200);assert.equal((await reused.json()).reused,true);assert.equal(aiCalls,3);assert.equal(claimed,3);
+ }finally{globalThis.fetch=originalFetch;delete globalThis.__annualApiMock;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
+});
