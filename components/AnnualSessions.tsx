@@ -43,7 +43,7 @@ export default function AnnualSessions({plan,planId,unitFilter,setUnitFilter,onB
     children.push(heading("OA:",session.segments.flatMap(segment=>segment.objectives.map(objective=>objective.code+" "+(objective.text||""))).join(" | ")));
     children.push(heading("Objetivo de la clase:",lesson.objetivoClase));
     children.push(heading("Indicadores:",lesson.indicadores.join(" · ")));
-    const moment=(key:"inicio"|"desarrollo"|"cierre")=>{const part=lesson[key];return part.minutos+" minutos\\nDocente: "+part.actividadesDocente+"\\nEstudiantes: "+part.actividadesEstudiantes;};
+    const moment=(key:"inicio"|"desarrollo"|"cierre")=>{const part=lesson[key];return part.minutos+" minutos · Docente: "+part.actividadesDocente+" · Estudiantes: "+part.actividadesEstudiantes;};
     children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[
      new TableRow({children:[cell("Inicio",moment("inicio")),cell("Desarrollo",moment("desarrollo")),cell("Cierre",moment("cierre"))]}),
      new TableRow({children:[cell("Recursos",lesson.recursos.join(" · ")),cell("DUA",lesson.dua.join(" · ")||"No solicitado"),cell("","")]}),
