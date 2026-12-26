@@ -699,3 +699,16 @@ model AnnualPlan {
   updatedAt DateTime @updatedAt
   @@index([userId,updatedAt])
 }
+
+// Short-lived durable status for teacher assessment generation (no assessment content duplicated).
+model AssessmentGenerationJob {
+  id String @id
+  userId String
+  status String @default("RUNNING")
+  assessmentId String?
+  error String?
+  warning String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, createdAt])
+}

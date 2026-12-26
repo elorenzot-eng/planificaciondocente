@@ -58,3 +58,29 @@ test("difficulty mismatch gets a correction attempt without silently relabeling"
  assert.equal(r.status,201);assert.equal(calls.ai.length,2);assert.match(calls.ai[1],/etiqueta de dificultad/);
  assert.deepEqual(r.body.assessment.content.items.map(x=>x.dificultad),["Baja","Media","Alta"]);
 });
+
+function jobFixture(responseItems,owner="teacher"){
+ const calls={queued:[],reserve:0,release:0,saved:0,ai:0},jobs=new Map(),assessments=new Map();let activeUser=owner;
+ const jobDb={findUnique:async({where})=>jobs.get(where.id)||null,findFirst:async({where})=>{const j=jobs.get(where.id);return j?.userId===where.userId?j:null},createMany:async({data})=>{const j=data[0];if(jobs.has(j.id))return {count:0};jobs.set(j.id,{...j,status:"RUNNING",createdAt:new Date()});return {count:1}},updateMany:async({where,data})=>{const j=jobs.get(where.id);if(!j||j.userId!==where.userId||j.status!==where.status)return {count:0};Object.assign(j,data);return {count:1}},update:async({where,data})=>Object.assign(jobs.get(where.id),data)};
+ const prisma={assessmentGenerationJob:jobDb,user:{findUnique:async()=>({id:activeUser,active:true,role:"DOCENTE",accountType:"INDIVIDUAL",schoolId:"school"})},course:{findUnique:async()=>({id:"course",schoolId:"school",school:{},name:"1° Medio",level:"1° Medio",track:"HC",academicYearId:"year",teachingAssignments:[]})},learningObjective:{findMany:async()=>[{id:"oa",code:"OA 01",text:"Analizar transformaciones históricas"}]},assessment:{create:async({data})=>{calls.saved++;const row={id:"exam",...data};assessments.set(row.id,row);return row},findFirst:async({where})=>{const row=assessments.get(where.id);return row?.userId===where.userId?row:null}},$transaction:async fn=>fn(prisma)};
+ const route=loadTs("app/api/ai-assessment/route.ts",{"next/server":{after:fn=>calls.queued.push(fn),NextResponse:{json:(body,opts={})=>({body,status:opts.status||200,json:async()=>body})}},"../../../lib/prisma":{prisma},"../../../lib/auth":{getSession:async()=>({id:activeUser})},"../../../lib/ai-entitlement":{checkAiEntitlement:async()=>({ok:true}),reserveAiUse:async(_id,tx)=>{assert.equal(tx,prisma);calls.reserve++;return{ok:true,reserved:true}},releaseAiUse:async()=>{calls.release++}},"../../../lib/generate-educational-image":{generateEducationalImage:async()=>raster},"../../../lib/assessment-visual":visual,"../../../lib/assessment-difficulty":difficulty});
+ const jobId="12345678-abcd-efgh-1234-123456789012",req={json:async()=>({jobId,courseId:"course",subject:"Historia, Geografía y Ciencias Sociales",objectiveIds:["oa"],questions:3,totalScore:6,itemScores:[2,2,2],instrument:"Prueba mixta",difficultyLevel:"Mixta",difficultyDistribution:{Baja:30,Media:40,Alta:30},includeImages:true,visualMode:"auto",maxVisuals:2})};
+ const get=()=>route.GET({url:"https://educantay.cl/api/ai-assessment?jobId="+jobId});
+ async function run(fn){const old=global.fetch,key=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY="test";global.fetch=async()=>{calls.ai++;const result=responseItems.shift();if(!result)throw Error("Unexpected generation");return{ok:true,status:200,json:async()=>({output_text:JSON.stringify(result)})}};try{return await fn()}finally{global.fetch=old;if(key===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=key}}
+ return {calls,jobs,jobId,post:()=>route.POST(req),get,run,as:id=>{activeUser=id}};
+}
+test("assessment background job returns 202 before AI, idempotently resumes and charges only on atomic save",async()=>{
+ const f=jobFixture([exam(baseItems())]);
+ await f.run(async()=>{
+  assert.equal((await f.post()).status,202);assert.equal(f.calls.ai,0);assert.equal(f.calls.reserve,0);assert.equal((await f.get()).body.status,"RUNNING");
+  assert.equal((await f.post()).status,202);assert.equal(f.calls.queued.length,1);
+  f.as("other");assert.equal((await f.get()).status,404);assert.equal((await f.post()).status,403);f.as("teacher");
+  await f.calls.queued[0]();const result=await f.get();assert.equal(result.body.status,"COMPLETED");assert.equal(result.body.assessment.id,"exam");assert.equal(f.calls.saved,1);assert.equal(f.calls.reserve,1);assert.equal(f.calls.release,0);
+ });
+});
+test("background job reports validation failure and does not charge when both AI responses are invalid",async()=>{
+ const f=jobFixture([{},{}]);await f.run(async()=>{await f.post();await f.calls.queued[0]();assert.equal((await f.get()).body.status,"FAILED");assert.equal(f.calls.reserve,0);assert.equal(f.calls.saved,0)});
+});
+test("interrupted background job can expire and cannot subsequently charge or save",async()=>{
+ const f=jobFixture([exam(baseItems())]);await f.run(async()=>{await f.post();f.jobs.get(f.jobId).createdAt=new Date(Date.now()-8*60000);assert.equal((await f.get()).body.status,"FAILED");await f.calls.queued[0]();assert.equal(f.calls.reserve,0);assert.equal(f.calls.saved,0)});
+});
