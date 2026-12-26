@@ -31,7 +31,7 @@ try{
  for(const unit of realUnits)await prisma.curriculumUnit.create({data:{number:unit.number,title:unit.title,level:real.level,subject:real.subject,source:'Catálogo de EducAntay',sourceUrl:unit.sourceUrl,objectives:{create:(unit.objectiveCodes||[]).filter(code=>ids.has(code)).map(code=>({objectiveId:ids.get(code)}))}}});
  const realInput={...input,level:real.level,subject:real.subject,course:'4° A',calendarWeeks:40,hoursPerWeek:6,excludedWeeks:[18,19],reserveWeeks:2};
  const response=await req(ca,{action:'preview',input:realInput});assert.equal(response.status,200);const realPlan=(await response.json()).plan;assert.equal(realPlan.objectiveCount,27);assert.equal(realPlan.teachingHours,216);assert.equal(realPlan.units.filter(u=>u.id!=='unlinked').length,4);assert.equal(realPlan.unlinkedCount,20);
- const orderedIds=realPlan.units.filter(u=>u.id!=='unlinked').map(u=>u.id).reverse();
+ const orderedIds=realPlan.units.filter(u=>u.id!=='unlinked'&&u.hours>0).map(u=>u.id).reverse();
  const orderedResponse=await req(ca,{action:'preview',input:{...realInput,unitOrder:orderedIds}});
  assert.equal(orderedResponse.status,200);
  const orderedPlan=(await orderedResponse.json()).plan;
