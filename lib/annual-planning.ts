@@ -129,6 +129,12 @@ const verifiedMathUnits:Record<string,number[][]>={
  "3° Básico":[[1,2,3,4,5,6,7],[8,9,12,13,15,16,21],[8,9,12,19,20,23,24,25,26],[10,11,14,17,18,22]],
  "4° Básico":[[1,2,3,4,5,6,7],[13,15,16,20,21,22],[8,9,10,14,17,18,19],[11,12,23,24,25,26,27]]
 };
+// Keep the annual planner correct immediately even before a catalog reseed.
+const verifiedMusic1Descriptions=["Valorar auditivamente músicas chilenas y de otros países, de transmisión oral, escrita y popular; comunicar la apreciación con palabras, imágenes, sonidos o movimiento.","Contrastar músicas mediante rasgos del lenguaje musical, procedimientos de composición y su relación con la intención expresiva.","Cantar y tocar repertorios vinculados a lo escuchado, reconociendo estilos y partes del conjunto, comunicando intenciones expresivas y trabajando con dedicación.","Ejecutar repertorios variados a una o varias voces con fluidez y precisión, empleando medios de registro y comunicación para organizar y presentar el trabajo musical.","Experimentar con sonidos para improvisar y componer, elaborar arreglos o secciones musicales a partir de ideas sonoras y extramusicales.","Examinar aciertos y oportunidades de mejora en escucha, ejecución, creación y reflexión, considerando sus efectos individuales y grupales y proponiendo acciones de progreso.","Valorar el papel singular de las manifestaciones musicales en la formación y continuidad de las identidades y culturas."];
+export function verifiedAnnualObjectives(level:string,subject:string,objectives:Objective[]):Objective[]{
+ if(level!=="1° Medio"||subject!=="Música")return objectives;
+ return objectives.map(o=>{const match=o.code.match(/^MU1M\s*OA\s*0?([1-7])$/i);return match?{...o,text:verifiedMusic1Descriptions[Number(match[1])-1],sourceUrl:"https://www.curriculumnacional.cl/614/articles-34426_programa.pdf"}:o;});
+}
 export function verifiedAnnualUnits(level:string,subject:string,objectives:Objective[],units:(Unit&{number:number})[]):Unit[]{
  const music=subject==="Música"&&level==="1° Medio";
  const matrix=music?[[1,3,7],[2,4,5,6,7],[1,2,3,5,7],[1,4,5,6,7]]:subject==="Matemática"?verifiedMathUnits[level]:undefined;
