@@ -2,13 +2,13 @@
 const answerFields=["respuestaCorrecta","respuesta_correcta","correctAnswer","answer","respuesta","solucion","solución","clave"] as const;
 const letter=(i:number)=>String.fromCharCode(65+i);
 const norm=(s:unknown)=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toLowerCase();
-const label=/^\s*([A-Z])\s*[).:\-]\s*(.+)$/is;
-const positional=/\b(?:todas?|ningunas?|ambas?)\s+(?:las\s+)?(?:anteriores|precedentes|siguientes)\b|\b(?:alternativa|opci[oó]n|respuesta)s?\s+[A-Z]\b|\b[A-Z]\s+(?:y|o|e)\s+[A-Z]\b/i;
+const label=/^\s*([A-Z])\s*[).:\-]\s*([\s\S]+)$/i;
+const positional=(s:string)=>/\b(?:todas?|ningunas?|ambas?)\s+(?:las\s+)?(?:anteriores|precedentes|siguientes)\b/i.test(s)||/\b(?:[Aa]lternativa|[Oo]pci[oó]n|[Rr]espuesta)s?\s+[A-H]\b|\b[A-H]\s+(?:y|o|e)\s+[A-H]\b/.test(s);
 const choiceType=(item:any)=>{const t=norm(item?.tipo);return /seleccion (?:multiple|unica|de alternativas)|(?:opcion|respuesta) multiple|alternativas?|multiple choice/.test(t)||(!t&&Array.isArray(item?.alternativas)&&item.alternativas.length>=3)};
 function parseOptions(item:any){
  if(!Array.isArray(item.alternativas)||item.alternativas.length<2||item.alternativas.length>8)throw Error("Cantidad de alternativas inválida");
  const flagged:number[]=[];
- const options=item.alternativas.map((a:any,i:number)=>{
+ const options:string[]=item.alternativas.map((a:any,i:number)=>{
   const raw=typeof a==="string"?a:a?.texto??a?.contenido??a?.text??a?.label;
   if(typeof raw!=="string"||!raw.trim())throw Error("Alternativa vacía");
   const m=raw.match(label);
@@ -18,11 +18,11 @@ function parseOptions(item:any){
    if(a.correcta===true||a.correct===true||a.esCorrecta===true)flagged.push(i);
   }
   const text=(m?m[2]:raw).trim();
-  if(!text||positional.test(text))throw Error("Alternativa dependiente de su posición");
+  if(!text||positional(text))throw Error("Alternativa dependiente de su posición");
   return text;
  });
  if(new Set(options.map(norm)).size!==options.length)throw Error("Alternativas duplicadas");
- if(positional.test(String(item.enunciado??"")))throw Error("Enunciado dependiente de la posición de las alternativas");
+ if(positional(String(item.enunciado??"")))throw Error("Enunciado dependiente de la posición de las alternativas");
  const refs:number[]=[...flagged];
  if(flagged.length>1)throw Error("Más de una alternativa correcta");
  const resolve=(value:any):number=>{
@@ -63,11 +63,11 @@ function rowNumber(row:any){
 function safeExplanation(row:any){
  if(!row||typeof row!=="object")return undefined;
  const v=row.justificacion??row.explicacion??row.fundamento;
- return typeof v==="string"&&!positional.test(v)&&!/(?:^|\s)[A-Z][).:]\s/.test(v)?v:undefined;
+ return typeof v==="string"&&!positional(v)&&!/(?:^|\s)[A-Z][).:]\s/.test(v)?v:undefined;
 }
 export function balanceAssessmentChoices(candidate:any,random:()=>number=Math.random):{ok:true}|{ok:false;reason:string}{
  try{
-  const items=Array.isArray(candidate?.items)?candidate.items:[];
+  const items:any[]=Array.isArray(candidate?.items)?candidate.items:[];
   const selected=items.flatMap((item:any,index:number)=>choiceType(item)?[{index,item,...parseOptions(item)}]:[]);
   if(!selected.length)return {ok:true};
   const groups=new Map<number,typeof selected>();
