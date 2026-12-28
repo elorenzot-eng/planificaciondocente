@@ -61,5 +61,36 @@ module.exports=[
 ["FG-CHLA-3y4-OAC-05","Evaluar el estado ambiental de Chile y América Latina, los efectos de actividades humanas y las acciones estatales hacia la sustentabilidad."],
 ["FG-CHLA-3y4-OAC-06","Analizar oportunidades de integración y cooperación internacional latinoamericana en ámbitos económicos, sociales, científicos y de derechos."],
 ["FG-CHLA-3y4-OAC-07","Diseñar colaborativamente propuestas para abordar problemas locales vinculados con los temas estudiados."]
-])
+]),
+// OA numerados del programa oficial; síntesis referenciales, no códigos alfanuméricos atribuidos a MINEDUC.
+...shared("Mundo Global","mundo-global",[
+  [
+    "OA 01",
+    "Examinar migraciones actuales, sus causas, efectos en los lugares de partida y llegada, y desafíos institucionales y sociales."
+  ],
+  [
+    "OA 02",
+    "Investigar transformaciones productivas y laborales, comercio, finanzas y consumo mundiales utilizando herramientas de análisis económico."
+  ],
+  [
+    "OA 03",
+    "Explicar el calentamiento global, distintos factores causales, responsabilidades de actores y repercusiones humanas."
+  ],
+  [
+    "OA 04",
+    "Investigar riesgos socionaturales, vulnerabilidad, prevención y respuestas públicas en Chile y otros países."
+  ],
+  [
+    "OA 05",
+    "Estudiar cambios del Estado-nación asociados a ciudadanía, interdependencia económica y relaciones internacionales."
+  ],
+  [
+    "OA 06",
+    "Examinar conflictos internacionales, sus contextos y alternativas de resolución mediante conceptos políticos y de derechos humanos."
+  ],
+  [
+    "OA 07",
+    "Elaborar en colaboración propuestas de respuesta a problemas locales vinculados al mundo global."
+  ]
+]).map(b=>({...b,sourceUrl:"https://www.curriculumnacional.cl/portal/Documentos-Curriculares/Bases-curriculares/91414%3ABases-Curriculares-3-y-4-Medio#page=149"}))
 ];
