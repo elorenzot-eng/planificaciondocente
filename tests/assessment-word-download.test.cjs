@@ -9,7 +9,7 @@ function load(file,mocks={}){
 }
 const header=load("lib/assessment-header.ts");
 const format=load("lib/assessment-export-format.ts");
-const visual=load("lib/assessment-visual.ts");
+const visual=load("lib/assessment-visual.ts",{"./assessment-visual-glyphs":load("lib/assessment-visual-glyphs.ts")});
 const difficulty=load("lib/assessment-difficulty.ts");
 const word=load("lib/assessment-word.server.ts",{"./assessment-header":header,"./assessment-export-format":format,"./assessment-visual":visual,"./assessment-difficulty":difficulty});
 const page=fs.readFileSync("app/educantay-client.tsx","utf8");
@@ -40,7 +40,7 @@ test("real server DOCX includes the reference format, correct alternatives, edit
   assert.doesNotMatch(xml,/A\) A\.|B\) B\)|C\) C\./);
   assert.ok(unzip(bytes,/^word\/media\/.*\.png$/).length>0);
   assert.match(xml,/<w:tbl>/);assert.match(xml,/<w:sz w:val="32"/);
-  const meta=unzip(bytes,"docProps/core.xml").toString("utf8");assert.match(meta,/2026-12-28-v3/);
+  const meta=unzip(bytes,"docProps/core.xml").toString("utf8");assert.match(meta,/2026-12-28-v4/);
   if(showAnswers){assert.match(xml,/CLAVE-EXCLUSIVA/);assert.match(xml,/PAUTA-EXCLUSIVA/);assert.match(xml,/Grado de dificultad/)}else{assert.doesNotMatch(xml,/CLAVE-EXCLUSIVA|PAUTA-EXCLUSIVA/)}
  }
 });
@@ -55,7 +55,7 @@ test("actual export endpoint returns versioned no-cache DOCX, enforces scope and
  const route=load("app/api/assessment-export/route.ts",{"next/server":{NextResponse:{json:(o,opts)=>Response.json(o,opts)}},"../../../lib/auth":{getSession:async()=>session},"../../../lib/prisma":{prisma},"../../../lib/assessment-word.server":word});
  const req=(id=saved.id,version="student")=>new Request("https://educantay.cl/api/assessment-export?"+new URLSearchParams({id,version}));
  const r=await route.GET(req());
- assert.equal(r.status,200);assert.equal(r.headers.get("Content-Type"),word.ASSESSMENT_WORD_MIME);assert.match(r.headers.get("Cache-Control"),/no-store/);assert.equal(r.headers.get("X-EducAntay-Assessment-Format"),"2026-12-28-v3");assert.match(r.headers.get("Content-Disposition"),/Formato_v3_Estudiante.docx/);
+ assert.equal(r.status,200);assert.equal(r.headers.get("Content-Type"),word.ASSESSMENT_WORD_MIME);assert.match(r.headers.get("Cache-Control"),/no-store/);assert.equal(r.headers.get("X-EducAntay-Assessment-Format"),"2026-12-28-v4");assert.match(r.headers.get("Content-Disposition"),/Formato_v4_Estudiante.docx/);
  assert.doesNotMatch(unzip(Buffer.from(await r.arrayBuffer()),"word/document.xml").toString("utf8"),/CLAVE-EXCLUSIVA/);
  assert.deepEqual(calls[0],{id:saved.id,userId:"teacher-1"});
  user={...user,id:"other"};assert.equal((await route.GET(req())).status,404);
@@ -68,8 +68,8 @@ test("client download uses only the versioned server endpoint for both new and s
  const a=page.indexOf("async function downloadAssessmentWord");const b=page.indexOf("function AssessmentWordActions",a);
  const compiled=ts.transpileModule(page.slice(a,b),{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText;
  let calls=[],filename,clicked=false;
- const fn=new Function("fetch","URL","document","setTimeout",compiled+";return downloadAssessmentWord")(async(url,opts)=>{calls.push([url,opts]);return new Response(new Blob(["docx"]),{headers:{"X-EducAntay-Assessment-Format":"2026-12-28-v3"}})},{createObjectURL:()=>"blob:word",revokeObjectURL:()=>{}},{createElement:()=>({style:{},set download(v){filename=v},click(){clicked=true},remove(){}}),body:{appendChild(){}}},f=>f());
- await fn(saved.id,false);assert.ok(clicked);assert.match(filename,/Formato_v3_Estudiante.docx/);assert.deepEqual(calls,[["/api/assessment-export?id=saved%2F1&version=student",{cache:"no-store"}]]);
+ const fn=new Function("fetch","URL","document","setTimeout",compiled+";return downloadAssessmentWord")(async(url,opts)=>{calls.push([url,opts]);return new Response(new Blob(["docx"]),{headers:{"X-EducAntay-Assessment-Format":"2026-12-28-v4"}})},{createObjectURL:()=>"blob:word",revokeObjectURL:()=>{}},{createElement:()=>({style:{},set download(v){filename=v},click(){clicked=true},remove(){}}),body:{appendChild(){}}},f=>f());
+ await fn(saved.id,false);assert.ok(clicked);assert.match(filename,/Formato_v4_Estudiante.docx/);assert.deepEqual(calls,[["/api/assessment-export?id=saved%2F1&version=student",{cache:"no-store"}]]);
  assert.match(page,/<AssessmentWordActions key=\{result.id\} assessmentId=\{result.id\}/);
  assert.match(page,/<AssessmentWordActions key=\{opened.id\} assessmentId=\{opened.id\}/);
  assert.match(page,/<AssessmentWordActions assessmentId=\{x.id\}/);
@@ -133,4 +133,26 @@ test("legacy instructions appear as separate readable paragraphs in real Word an
  assert.match(invalid,/<p>_+<\/p>/);
  assert.doesNotMatch(invalid,/encabezado/);
  assert.equal((page.match(/<AssessmentInstructions content=\{p\}\/>/g)||[]).length,2);
+});
+
+test("real exported chart includes legible glyph pixels for title, axis and category labels at print resolution",async()=>{
+ const graph={tipo:"barras",titulo:"Fuentes consultadas por estudiantes",unidad:"Estudiantes",datos:[
+  {etiqueta:"Profesional de salud",valor:18},{etiqueta:"Familia",valor:12},{etiqueta:"Internet",valor:10},{etiqueta:"Redes sociales",valor:7}
+ ]};
+ const content={...saved.content,items:[{numero:1,enunciado:"Interpreta el gráfico",puntaje:2,visual:graph}]};
+ const png=unzip(await word.buildAssessmentWord({...saved,content},false),/^word\/media\/.*\.png$/);
+ const sharp=require("sharp");
+ const {data,info}=await sharp(png).removeAlpha().raw().toBuffer({resolveWithObject:true});
+ assert.ok(info.width>=1200);assert.ok(info.height>=800);
+ const dark=(x0,y0,x1,y1)=>{
+  let total=0;for(let y=Math.floor(y0*info.height);y<Math.floor(y1*info.height);y++)for(let x=Math.floor(x0*info.width);x<Math.floor(x1*info.width);x++){
+   const n=(y*info.width+x)*info.channels;
+   if(data[n]<65&&data[n+1]<80&&data[n+2]<100)total++;
+  }
+  return total;
+ };
+ assert.ok(dark(.18,.02,.82,.10)>100,"title glyphs");
+ assert.ok(dark(.02,.14,.10,.82)>100,"axis numbers");
+ assert.ok(dark(.12,.83,.97,.95)>100,"category labels");
+ assert.doesNotMatch(visual.assessmentVisualSvg(graph),/<text\b/);
 });

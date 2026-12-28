@@ -1,7 +1,8 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),ts=require("typescript");
 const source=fs.readFileSync(path.join(__dirname,"../lib/assessment-visual.ts"),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
-const mod={exports:{}};new Function("exports","module",compiled)(mod.exports,mod);
+const glyphModule={exports:{}};new Function("exports","module",ts.transpileModule(fs.readFileSync(path.join(__dirname,"../lib/assessment-visual-glyphs.ts"),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(glyphModule.exports,glyphModule);
+const mod={exports:{}};new Function("require","exports","module",compiled)(name=>{assert.equal(name,"./assessment-visual-glyphs");return glyphModule.exports},mod.exports,mod);
 const {assessmentVisualSvg,assessmentVisualSource,safeRaster,visualMatchesMode}=mod.exports;
 const data=[{etiqueta:"A & B",valor:10},{etiqueta:"C < D",valor:20}];
 const specimens=[
@@ -49,4 +50,29 @@ test("visual request, validation, saved uploads and both export formats are wire
  assert.ok(api.includes("assessmentVisualSvg(item.visual)"));
  assert.ok(api.includes("!safeRaster(image)"));
  assert.ok(api.includes("candidate.configuracionVisual"));
+});
+
+test("Spanish labels and mathematical glyphs are outlines, with no system-font dependency or diagonal clipping",()=>{
+ const chart={tipo:"barras",titulo:"Fuentes consultadas por estudiantes",unidad:"Estudiantes",datos:[
+  {etiqueta:"Profesional de salud",valor:18},{etiqueta:"Familia",valor:12},{etiqueta:"Información en línea",valor:10},{etiqueta:"Redes sociales",valor:7}
+ ]};
+ const svg=assessmentVisualSvg(chart);
+ assert.ok(svg);assert.doesNotMatch(svg,/<text\b|rotate\(/);
+ for(const label of ["Fuentes consultadas por estudiantes","Estudiantes","20","15","10","5","0","Profesional de","salud","Familia","Información en","línea","Redes sociales"]){
+  assert.ok(svg.includes("<title>"+label+"</title>"),label);
+ }
+ assert.match(svg,/<path d="M[^"]+" transform="translate\(/);
+ const scientific=assessmentVisualSvg({tipo:"lineas",titulo:"Medición de concentración",unidad:"µg/mL",datos:[{etiqueta:"α",valor:-0.5},{etiqueta:"β",valor:1.5}]});
+ assert.doesNotMatch(scientific,/<text\b/);assert.match(scientific,/<title>µg\/mL<\/title>/);assert.match(scientific,/<title>-0,5<\/title>/);
+});
+test("dense charts use a readable keyed legend, and circular legends fit the chart",()=>{
+ const names=["Primera observación","Segunda observación","Tercera observación","Cuarta observación","Quinta observación","Sexta observación","Séptima observación","Octava observación"];
+ const data=names.map((etiqueta,i)=>({etiqueta,valor:i+1}));
+ const line=assessmentVisualSvg({tipo:"lineas",titulo:"Evolución de una variable",datos:data});
+ assert.doesNotMatch(line,/<text\b|rotate\(/);
+ names.forEach((name,i)=>{assert.ok(line.includes("<title>"+(i+1)+"</title>"));assert.ok(line.includes("<title>"+(i+1)+". "+name+"</title>"))});
+ const pie=assessmentVisualSvg({tipo:"circular",titulo:"Distribución de categorías",unidad:"estudiantes",datos:data});
+ assert.doesNotMatch(pie,/<text\b|rotate\(/);
+ assert.ok(Number(pie.match(/viewBox="0 0 720 (\d+)"/)[1])>=460);
+ assert.match(pie,/<title>Octava observación \(8<\/title>/);
 });

@@ -2,8 +2,8 @@
 import { assessmentVisualSource } from "../lib/assessment-visual";
 export function AssessmentItemVisual({item}:{item:any}){
  const src=assessmentVisualSource(item);
- return src?<figure className="assessmentVisual" style={{margin:"12px auto",maxWidth:560,breakInside:"avoid",pageBreakInside:"avoid"}}>
-  <img src={src} alt={typeof item?.visualAlt==="string"?item.visualAlt:"Recurso visual del ítem"} style={{display:"block",width:"auto",maxWidth:"100%",maxHeight:360,height:"auto",margin:"0 auto",objectFit:"contain"}}/>
+ return src?<figure className="assessmentVisual" style={{margin:"12px auto",maxWidth:620,breakInside:"avoid",pageBreakInside:"avoid"}}>
+  <img src={src} alt={typeof item?.visualAlt==="string"?item.visualAlt:"Recurso visual del ítem"} style={{display:"block",width:"auto",maxWidth:"100%",maxHeight:440,height:"auto",margin:"0 auto",objectFit:"contain"}}/>
  </figure>:null;
 }
 function loadImage(src:string):Promise<HTMLImageElement>{
@@ -20,7 +20,7 @@ export async function assessmentVisualPng(item:any){
  const src=assessmentVisualSource(item);if(!src)return null;
  const image=await loadImage(src),canvas=imageCanvas(image,1440);
  const bytes=await new Promise<Uint8Array>((resolve,reject)=>canvas.toBlob(async b=>{if(!b){reject(new Error("No se pudo convertir la imagen"));return}try{resolve(new Uint8Array(await b.arrayBuffer()))}catch(e){reject(e)}},"image/png"));
- const scale=Math.min(1,500/canvas.width,320/canvas.height);
+ const scale=Math.min(1,590/canvas.width,410/canvas.height);
  return {bytes,width:Math.max(1,Math.round(canvas.width*scale)),height:Math.max(1,Math.round(canvas.height*scale))};
 }
 export async function readTeacherVisual(file:File){

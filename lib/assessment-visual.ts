@@ -1,4 +1,5 @@
 // Only trusted, bounded numeric data are rendered; never execute model-provided SVG/HTML.
+import {glyphs,glyphUnits} from "./assessment-visual-glyphs";
 export const visualModes = ["auto","grafico","geometria","mapa","ilustracion"] as const;
 export type VisualMode = typeof visualModes[number];
 const esc=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>(({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"} as Record<string,string>)[c]||c));
@@ -8,10 +9,53 @@ const pos=(v:unknown):v is number=>num(v)&&v>0;
 const fmt=(v:number)=>String(Math.round(v*100000000)/100000000).replace(".",",");
 const W=720,H=460;
 const palette=["#1677a5","#d97706","#21835b","#8b5ca6","#bd4e4e","#4f677e","#829746","#4e9c9c"];
-const tx=(x:number,y:number,t:unknown,extra="")=>`<text x="${x}" y="${y}" ${extra.includes("font-size=")?"":'font-size="16"'} fill="#172033" ${extra}>${esc(t)}</text>`;
+// Convert labels to font outlines rather than depending on system fonts.  The
+// original text remains available in each SVG title for accessibility.
+const normalizedLabel=(v:unknown)=>String(v??"").normalize("NFC");
+const glyphFor=(char:string)=>glyphs[char.codePointAt(0)!];
+const textWidth=(v:unknown,size:number)=>[...normalizedLabel(v)].reduce((sum,char)=>sum+(glyphFor(char)?.[0]??glyphUnits),0)*size/glyphUnits;
+function wrapLabel(value:unknown,width:number,size:number):string[]{
+ const lines:string[]=[];let current="";
+ for(const word of normalizedLabel(value).trim().split(/\s+/)){
+  if(!word)continue;
+  if(current&&textWidth(current+" "+word,size)<=width){current+=" "+word;continue}
+  if(current){lines.push(current);current=""}
+  for(const char of word){
+   if(current&&textWidth(current+char,size)>width){lines.push(current);current=""}
+   current+=char;
+  }
+ }
+ if(current)lines.push(current);
+ return lines.length?lines:[""];
+}
+function tx(x:number,y:number,t:unknown,extra=""){
+ const value=normalizedLabel(t);
+ const size=Number(extra.match(/font-size="(\d+)"/)?.[1]??16);
+ const anchor=extra.match(/text-anchor="(middle|end)"/)?.[1];
+ const left=x-(anchor==="middle"?textWidth(value,size)/2:anchor==="end"?textWidth(value,size):0);
+ const bold=extra.includes('font-weight="bold"');
+ const scale=size/glyphUnits;
+ let advance=0,body="";
+ for(const char of value){
+  const glyph=glyphFor(char);
+  if(glyph){
+   if(glyph[1])body+=`<path d="${glyph[1]}" transform="translate(${advance} 0)"/>`;
+   advance+=glyph[0];
+  }else{
+   // Preserve uncommon characters as text; supported educational glyphs
+   // always use outlines, even on fontless export servers.
+   body+=`<text x="${advance}" y="0" transform="scale(1 -1)" font-size="${glyphUnits}" stroke="none">${esc(char)}</text>`;
+   advance+=glyphUnits;
+  }
+ }
+ return `<g fill="#172033" ${bold?'stroke="#172033" stroke-width="28" stroke-linejoin="round"':""}><title>${esc(value)}</title><g transform="translate(${left} ${y}) scale(${scale} -${scale})">${body}</g></g>`;
+}
 const line=(x1:number,y1:number,x2:number,y2:number,extra="")=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra.includes("stroke=")?"":'stroke="#34465a"'} ${extra.includes("stroke-width=")?"":'stroke-width="2"'} ${extra}/>`;
-function shell(body:string,title?:unknown){
- return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Arial, sans-serif"><rect width="100%" height="100%" fill="white"/>${title?tx(W/2,30,title,'text-anchor="middle" font-weight="bold"'):''}${body}</svg>`;
+const titleLines=(title:unknown)=>title?wrapLabel(title,W-44,21):[];
+const titleBottom=(title:unknown)=>titleLines(title).length?34+(titleLines(title).length-1)*26:14;
+function shell(body:string,title?:unknown,height=H){
+ const heading=titleLines(title).map((t,i)=>tx(W/2,33+i*26,t,'text-anchor="middle" font-size="21" font-weight="bold"')).join("");
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" font-family="Arial, sans-serif" role="img" aria-label="${esc(title||"Recurso visual de evaluación")}"><rect width="100%" height="100%" fill="white"/>${heading}${body}</svg>`;
 }
 export function assessmentVisualSvg(v:any):string|null {
  if(!v||typeof v!=="object"||Array.isArray(v))return null;
@@ -25,27 +69,58 @@ export function assessmentVisualSvg(v:any):string|null {
   if(v.tipo==="circular"){
    if(data.some((d:any)=>d.valor<=0))return null;
    const total=data.reduce((s:number,d:any)=>s+d.valor,0);let angle=-Math.PI/2;
+   const labels=data.map((d:any)=>wrapLabel(d.etiqueta+" ("+fmt(d.valor)+(unit?" "+unit:"")+")",275,18));
+   const legendTop=titleBottom(title)+27;
+   const legendHeight=labels.reduce((sum:number,lines:string[])=>sum+Math.max(35,lines.length*22+11),0);
+   const height=Math.max(H,legendTop+legendHeight+15);
+   const cy=Math.max(legendTop+155,Math.round((legendTop+height-5)/2));let ly=legendTop;
    let body="";
-   data.forEach((d:any,i:number)=>{const next=angle+2*Math.PI*d.valor/total;const x=220+155*Math.cos(angle),y=230+155*Math.sin(angle),x2=220+155*Math.cos(next),y2=230+155*Math.sin(next);
-    body+=`<path d="M 220 230 L ${x} ${y} A 155 155 0 ${next-angle>Math.PI?1:0} 1 ${x2} ${y2} Z" fill="${palette[i]}" stroke="white" stroke-width="2"/><rect x="415" y="${75+i*43}" width="20" height="20" fill="${palette[i]}"/>`+tx(445,91+i*43,d.etiqueta+" ("+fmt(d.valor)+ (unit?" "+unit:"")+")");angle=next;});
-   return shell(body,title);
+   data.forEach((d:any,i:number)=>{const next=angle+2*Math.PI*d.valor/total;const x=220+155*Math.cos(angle),y=cy+155*Math.sin(angle),x2=220+155*Math.cos(next),y2=cy+155*Math.sin(next);
+    body+=`<path d="M 220 ${cy} L ${x} ${y} A 155 155 0 ${next-angle>Math.PI?1:0} 1 ${x2} ${y2} Z" fill="${palette[i]}" stroke="white" stroke-width="2"/><rect x="410" y="${ly}" width="20" height="20" fill="${palette[i]}"/>`;
+    body+=labels[i].map((label:string,j:number)=>tx(440,ly+17+j*22,label,'font-size="18"')).join("");
+    ly+=Math.max(35,labels[i].length*22+11);angle=next;
+   });
+   return shell(body,title,height);
   }
   const values=data.map((d:any)=>d.valor as number);
   const lo=Math.min(0,...values),hi=Math.max(0,...values);
   const rough=(hi-lo||1)/5,mag=10**Math.floor(Math.log10(rough));
   const step=([1,2,5,10].find(n=>n*mag>=rough)||10)*mag;
   const min=Math.floor(lo/step)*step,max=Math.max(min+step,Math.ceil(hi/step)*step);
-  const x0=90,y0=65,pw=590,ph=300;
+  const tickValues=Array.from({length:Math.round((max-min)/step)+1},(_,i)=>min+i*step);
+  const x0=Math.ceil(Math.max(76,...tickValues.map(val=>textWidth(fmt(val),18)+24))),pw=W-x0-22;
+  const labelSize=18,labelSpacing=22,slot=pw/data.length-9;
+  const labels=data.map((d:any)=>wrapLabel(d.etiqueta,slot,labelSize));
+  // For dense charts use a keyed legend rather than cutting words into
+  // tiny fragments or turning long labels diagonally.
+  const keyed=data.some((d:any,i:number)=>labels[i].length>3||normalizedLabel(d.etiqueta).split(/\s+/).some(word=>textWidth(word,labelSize)>slot));
+  const y0=titleBottom(title)+(unit?47:17),ph=keyed?250:292;
   const yy=(n:number)=>y0+ph*(max-n)/(max-min);
-  let body=unit?tx(x0,53,unit):"";
-  for(let i=0;i<=Math.round((max-min)/step);i++){const val=min+i*step;const y=yy(val);body+=line(x0,y,x0+pw,y,'stroke="#d8dee6" stroke-width="1"')+tx(x0-8,y+5,fmt(val),'text-anchor="end"');}
+  let body=unit?tx(x0,y0-13,unit,'font-size="18"'):"";
+  for(const val of tickValues){const y=yy(val);body+=line(x0,y,x0+pw,y,'stroke="#d8dee6" stroke-width="1"')+tx(x0-10,y+6,fmt(val),'text-anchor="end" font-size="18"');}
   body+=line(x0,y0,x0,y0+ph)+line(x0,yy(0),x0+pw,yy(0));
   const xp=(i:number)=>x0+pw*(i+.5)/data.length;
+  const labelY=y0+ph+25;
   data.forEach((d:any,i:number)=>{const x=xp(i),y=yy(d.valor);
-   if(v.tipo==="barras"){const bw=Math.min(55,pw/data.length*.62);body+=`<rect x="${x-bw/2}" y="${Math.min(y,yy(0))}" width="${bw}" height="${Math.max(0.5,Math.abs(y-yy(0)))}" fill="#1677a5"/>`;}
+   if(v.tipo==="barras"){const bw=Math.min(68,pw/data.length*.62);body+=`<rect x="${x-bw/2}" y="${Math.min(y,yy(0))}" width="${bw}" height="${Math.max(0.5,Math.abs(y-yy(0)))}" fill="#1677a5"/>`;}
    else{if(i>0)body+=line(xp(i-1),yy(data[i-1].valor),x,y,'stroke="#1677a5" stroke-width="3"');body+=`<circle cx="${x}" cy="${y}" r="5" fill="#1677a5"/>`;}
-   body+=tx(x,y0+ph+20,d.etiqueta,`text-anchor="end" transform="rotate(-35 ${x} ${y0+ph+20})" font-size="14"`);
-  });return shell(body,title);
+   body+=(keyed?[String(i+1)]:labels[i]).map((label:string,j:number)=>tx(x,labelY+j*labelSpacing,label,`text-anchor="middle" font-size="${labelSize}"`)).join("");
+  });
+  let bottom=labelY+(keyed?0:Math.max(...labels.map((l:string[])=>l.length))-1)*labelSpacing+22;
+  if(keyed){
+   // The axis markers match the full, unaltered category names below.
+   let ly=bottom+16;
+   const columnWidth=(W-44)/2;
+   for(let i=0;i<data.length;i+=2){
+    const row=data.slice(i,i+2).map((d:any,j:number)=>wrapLabel((i+j+1)+". "+d.etiqueta,columnWidth-12,labelSize));
+    row.forEach((lines:string[],j:number)=>{
+     body+=lines.map((label,k)=>tx(22+j*columnWidth,ly+k*labelSpacing,label,'font-size="18"')).join("");
+    });
+    ly+=Math.max(...row.map((lines:string[])=>lines.length))*labelSpacing+9;
+   }
+   bottom=ly+6;
+  }
+  return shell(body,title,Math.max(H,bottom));
  }
  if(v.tipo==="rectangulo"||v.tipo==="triangulo"){
   if(!pos(v.base)||!pos(v.altura)||Math.max(v.base/v.altura,v.altura/v.base)>25)return null;

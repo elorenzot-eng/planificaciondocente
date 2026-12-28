@@ -10,7 +10,7 @@ const hcScope=loadTs("lib/hc-catalog-scope.ts",{"./hc-curriculum":loadTs("lib/hc
 const balance=loadTs("lib/assessment-choice-balance.ts");
 const header=loadTs("lib/assessment-header.ts");
 const format=loadTs("lib/assessment-export-format.ts");
-const visual=loadTs("lib/assessment-visual.ts"),difficulty=loadTs("lib/assessment-difficulty.ts");
+const visual=loadTs("lib/assessment-visual.ts",{"./assessment-visual-glyphs":loadTs("lib/assessment-visual-glyphs.ts")}),difficulty=loadTs("lib/assessment-difficulty.ts");
 const raster="data:image/png;base64,AAAA";
 const baseItems=()=>["Baja","Media","Alta"].map((dificultad,i)=>({numero:i+1,tipo:"Selección múltiple",enunciado:"Pregunta autónoma "+(i+1),alternativas:["a","b"],respuestaCorrecta:"a",oa:"OA 01",puntaje:2,dificultad}));
 const exam=items=>({titulo:"Historia de 1° medio",items,tablaEspecificaciones:[],pautaCorreccion:[],nivelesLogro:[]});
