@@ -41,7 +41,7 @@ test("real server DOCX includes the reference format, correct alternatives, edit
   assert.doesNotMatch(xml,/A\) A\.|B\) B\)|C\) C\./);
   assert.ok(unzip(bytes,/^word\/media\/.*\.png$/).length>0);
   assert.match(xml,/<w:tbl>/);assert.match(xml,/<w:sz w:val="32"/);
-  const meta=unzip(bytes,"docProps/core.xml").toString("utf8");assert.match(meta,/2026-12-28-v5/);
+  const meta=unzip(bytes,"docProps/core.xml").toString("utf8");assert.match(meta,/2026-12-28-v6/);
   if(showAnswers){assert.match(xml,/CLAVE-EXCLUSIVA/);assert.match(xml,/PAUTA-EXCLUSIVA/);assert.match(xml,/Grado de dificultad/)}else{assert.doesNotMatch(xml,/CLAVE-EXCLUSIVA|PAUTA-EXCLUSIVA/)}
  }
 });
@@ -56,7 +56,7 @@ test("actual export endpoint returns versioned no-cache DOCX, enforces scope and
  const route=load("app/api/assessment-export/route.ts",{"next/server":{NextResponse:{json:(o,opts)=>Response.json(o,opts)}},"../../../lib/auth":{getSession:async()=>session},"../../../lib/prisma":{prisma},"../../../lib/assessment-word.server":word});
  const req=(id=saved.id,version="student")=>new Request("https://educantay.cl/api/assessment-export?"+new URLSearchParams({id,version}));
  const r=await route.GET(req());
- assert.equal(r.status,200);assert.equal(r.headers.get("Content-Type"),word.ASSESSMENT_WORD_MIME);assert.match(r.headers.get("Cache-Control"),/no-store/);assert.equal(r.headers.get("X-EducAntay-Assessment-Format"),"2026-12-28-v5");assert.match(r.headers.get("Content-Disposition"),/Formato_v5_Estudiante.docx/);
+ assert.equal(r.status,200);assert.equal(r.headers.get("Content-Type"),word.ASSESSMENT_WORD_MIME);assert.match(r.headers.get("Cache-Control"),/no-store/);assert.equal(r.headers.get("X-EducAntay-Assessment-Format"),"2026-12-28-v6");assert.match(r.headers.get("Content-Disposition"),/Formato_v6_Estudiante.docx/);
  assert.doesNotMatch(unzip(Buffer.from(await r.arrayBuffer()),"word/document.xml").toString("utf8"),/CLAVE-EXCLUSIVA/);
  assert.deepEqual(calls[0],{id:saved.id,userId:"teacher-1"});
  user={...user,id:"other"};assert.equal((await route.GET(req())).status,404);
@@ -69,8 +69,8 @@ test("client download uses only the versioned server endpoint for both new and s
  const a=page.indexOf("async function downloadAssessmentWord");const b=page.indexOf("function AssessmentWordActions",a);
  const compiled=ts.transpileModule(page.slice(a,b),{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText;
  let calls=[],filename,clicked=false;
- const fn=new Function("fetch","URL","document","setTimeout",compiled+";return downloadAssessmentWord")(async(url,opts)=>{calls.push([url,opts]);return new Response(new Blob(["docx"]),{headers:{"X-EducAntay-Assessment-Format":"2026-12-28-v5"}})},{createObjectURL:()=>"blob:word",revokeObjectURL:()=>{}},{createElement:()=>({style:{},set download(v){filename=v},click(){clicked=true},remove(){}}),body:{appendChild(){}}},f=>f());
- await fn(saved.id,false);assert.ok(clicked);assert.match(filename,/Formato_v5_Estudiante.docx/);assert.deepEqual(calls,[["/api/assessment-export?id=saved%2F1&version=student",{cache:"no-store"}]]);
+ const fn=new Function("fetch","URL","document","setTimeout",compiled+";return downloadAssessmentWord")(async(url,opts)=>{calls.push([url,opts]);return new Response(new Blob(["docx"]),{headers:{"X-EducAntay-Assessment-Format":"2026-12-28-v6"}})},{createObjectURL:()=>"blob:word",revokeObjectURL:()=>{}},{createElement:()=>({style:{},set download(v){filename=v},click(){clicked=true},remove(){}}),body:{appendChild(){}}},f=>f());
+ await fn(saved.id,false);assert.ok(clicked);assert.match(filename,/Formato_v6_Estudiante.docx/);assert.deepEqual(calls,[["/api/assessment-export?id=saved%2F1&version=student",{cache:"no-store"}]]);
  assert.match(page,/<AssessmentWordActions key=\{result.id\} assessmentId=\{result.id\}/);
  assert.match(page,/<AssessmentWordActions key=\{opened.id\} assessmentId=\{opened.id\}/);
  assert.match(page,/<AssessmentWordActions assessmentId=\{x.id\}/);
@@ -184,3 +184,19 @@ for(const [instrument,response] of Object.entries(instrumentFixtures)){
   }
  });
 }
+
+test("standalone rubric without an activity is still visible in both PDF markup and the real Word export",async()=>{
+ const p=structuredClone(instrumentFixtures["Rúbrica"]);delete p.actividad;
+ assert.equal(instruments.normalizeAssessmentInstrument(p,{instrument:"Rúbrica",count:3,codes:["OA 01"],total:10}).ok,true);
+ const sections=instruments.assessmentInstrumentSections(p);
+ const rubric=sections.find(s=>s.title==="Rúbrica de evaluación");
+ assert.equal(rubric.columns.length,5);assert.equal(rubric.rows.length,3);
+ assert.match(sections.find(s=>s.title==="Actividad evaluada").fields[0].value,/^_+$/);
+ const component=load("components/AssessmentStructuredInstrument.tsx",{"../lib/assessment-instruments":instruments}).default;
+ const html=require("react-dom/server").renderToStaticMarkup(require("react").createElement(component,{content:p}));
+ assert.match(html,/Rúbrica de evaluación/);assert.match(html,/Fundamenta con fuentes/);
+ for(const teacher of [false,true]){
+  const xml=unzip(await word.buildAssessmentWord({...saved,content:p},teacher),"word/document.xml").toString("utf8");
+  assert.match(xml,/Rúbrica de evaluación/);assert.match(xml,/Destacado/);assert.match(xml,/Fundamenta con fuentes/);
+ }
+});
