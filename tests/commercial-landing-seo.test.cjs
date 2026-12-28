@@ -14,7 +14,7 @@ test("commercial homepage has useful initial HTML, one h1, descriptive links and
  for(const term of ["Planificación docente con IA","Planificación anual inteligente","Planificaciones clase a clase","dificultad baja, media, alta o mixta","Word","PDF","$9.990","60 creaciones IA","3 días gratis","5 creaciones","Ensayos SIMCE","Ensayos PAES"])assert.ok(html.includes(term),term);
  for(const path of ["/planificacion-anual-ia","/planificaciones-clase-a-clase","/evaluaciones-con-ia","/material-educativo-ia","/ensayos-simce-ia","/ensayos-paes-ia","/?ingresar=1"])assert.ok(html.includes('href="'+path+'"'),path);
  assert.match(html,/Exclusivos de los planes institucionales/);
- const root=fs.readFileSync("app/page.tsx","utf8");assert.match(root,/if\(checking&&!nativeApp\)return <PublicLanding/);
+ const root=fs.readFileSync("app/educantay-client.tsx","utf8");assert.match(root,/if\(checking&&!nativeApp\)return <PublicLanding/);
 });
 test("native landing hides plan prices and subscription section",()=>{
  const html=renderToStaticMarkup(React.createElement(landing,{nativeApp:true}));assert.ok(!html.includes("$9.990"));assert.ok(!html.includes('id="plan"'));

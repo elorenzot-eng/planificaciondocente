@@ -43,11 +43,11 @@ test("legacy documents have no spurious difficulty; rubric structure is preserve
  assert.equal(isWrittenAssessment("Rúbrica"),false);
 });
 test("UI, API and exports keep difficulty separate from exigencia and student copies",()=>{
- const page=fs.readFileSync(path.join(__dirname,"../app/page.tsx"),"utf8");
+ const page=fs.readFileSync(path.join(__dirname,"../app/educantay-client.tsx"),"utf8");
  const api=fs.readFileSync(path.join(__dirname,"../app/api/ai-assessment/route.ts"),"utf8");
  assert.ok(page.includes("questions,totalScore,difficulty,difficultyLevel,difficultyDistribution"));
  assert.ok(page.includes("totalScore*difficulty/100"));
- assert.ok(page.includes("if(showAnswers){const summary=difficultySummary"));
+ assert.match(fs.readFileSync(path.join(__dirname,"../lib/assessment-word.server.ts"),"utf8"),/if\(showAnswers\)\{\s*const summary=difficultySummary/);
  assert.ok(page.includes("keyPrint"));
  assert.ok(page.includes("!validDifficultyDistribution(difficultyDistribution)"));
  assert.ok(api.includes("difficultyMatches(candidate.items,targetCounts)"));

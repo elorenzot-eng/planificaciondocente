@@ -866,3 +866,13 @@ main>aside .role .logout:hover{background:#d6eefb!important}
 .assessmentBlankLine{display:block;height:15px;border-bottom:1px solid #172033;align-self:center}
 @media screen and (max-width:600px){.assessmentStandardFields{grid-template-columns:minmax(0,1fr)}.assessmentStandardField:nth-child(odd){border-right:0}.assessmentStandardField:nth-last-child(2){border-bottom:1px solid #c4ced9}}
 @media print{.assessmentStandardHeader{color:#000;break-inside:avoid;margin-bottom:5mm}.assessmentStandardFields{grid-template-columns:repeat(2,minmax(0,1fr));border-color:#555}.assessmentStandardField{color:#000;font-size:10pt;min-height:8mm;padding:1.5mm 2mm;border-color:#777}.assessmentStandardHeader .assessmentStandardTitle h2{color:#000;font-size:15pt;margin:3mm 0}.assessmentStandardTitle>b{font-size:11pt}.assessmentStandardTitle>div{font-size:9pt}}
+
+/* Match the written-evaluation reference: compact centered identity, then student and grading lines. */
+.assessmentStandardTitle .assessmentIdentity{color:#172033;font-size:16px;line-height:1.35;margin:4px 0}
+.assessmentStandardHeader .assessmentStandardFields{border:0;margin:4px 0}
+.assessmentStandardHeader .assessmentStudentFields{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}
+.assessmentStandardHeader .assessmentScoreFields{grid-template-columns:repeat(4,minmax(0,1fr))}
+.assessmentStandardHeader .assessmentExigencia{grid-template-columns:minmax(0,1fr);max-width:200px}
+.assessmentStandardHeader .assessmentStandardField{border:0;padding:4px 5px;min-height:26px}
+@media screen and (max-width:700px){.assessmentStandardHeader .assessmentStudentFields,.assessmentStandardHeader .assessmentScoreFields{grid-template-columns:repeat(2,minmax(0,1fr))}.assessmentStandardHeader .assessmentStudentFields .assessmentStandardField:first-child{grid-column:span 2}}
+@media print{.assessmentStandardTitle .assessmentIdentity{color:#000;font-size:12pt}.assessmentStandardHeader .assessmentStandardField{font-size:9.5pt;min-height:6mm;padding:1mm 1.5mm}.assessmentStandardHeader .assessmentStudentFields{grid-template-columns:2fr 1fr 1fr}.assessmentStandardHeader .assessmentScoreFields{grid-template-columns:repeat(4,minmax(0,1fr))}}

@@ -11,7 +11,7 @@ test("Android identifies the installed application without restricting ordinary 
  assert.equal(native.isEducAntayAndroidUserAgent("Mozilla/5.0 (Android 17) EducAntayAndroid/1.0.1"),true);
  assert.equal(native.isEducAntayAndroidUserAgent("Mozilla/5.0 (Android 17) Chrome/148"),false);
  assert.equal(native.isEducAntayAndroidUserAgent(null),false);
- assert.match(read("app/page.tsx"),/return \(nativeApp\|\|showLogin\|\|isPasswordReset/);
+ assert.match(read("app/educantay-client.tsx"),/return \(nativeApp\|\|showLogin\|\|isPasswordReset/);
  for(const route of ["ensayos-simce","ensayos-paes","recursos-aprendizaje","ecep-ia","portafolio-evidencias","analitica-institucional"]){
   assert.match(read("app/"+route+"/layout.tsx"),/await require(?:PageUser|InstitutionalExamUser)\(\)/);
  }

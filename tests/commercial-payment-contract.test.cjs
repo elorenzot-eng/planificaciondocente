@@ -6,7 +6,7 @@ const read = (name) => fs.readFileSync(path.join(__dirname, "..", name), "utf8")
 
 test("Individual subscription price is consistent across checkout, landing and SEO", () => {
   const checkout = read("app/api/flow-checkout/route.ts");
-  const landing = read("app/page.tsx");
+  const landing = read("app/educantay-client.tsx");
   const layout = read("app/layout.tsx");
   const registration = read("app/api/register-individual/route.ts");
   assert.match(checkout, /amount:\s*9990/);

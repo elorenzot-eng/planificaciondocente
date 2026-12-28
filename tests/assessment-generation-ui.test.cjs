@@ -2,7 +2,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const ts=require("typescript");
-const page=fs.readFileSync("app/page.tsx","utf8");
+const page=fs.readFileSync("app/educantay-client.tsx","utf8");
 const component=page.slice(page.indexOf("function RealAssessmentGenerator"),page.indexOf("function downloadPlanningPdf"));
 const source=component.slice(component.indexOf("const jobStorageKey="),component.indexOf("\nconst saveEdit="));
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText;
