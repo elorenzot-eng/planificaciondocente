@@ -8,6 +8,8 @@ export async function GET(req:Request){
  const url=new URL(req.url);
  const level=String(url.searchParams.get("level")||"").trim();
  const subject=String(url.searchParams.get("subject")||"").trim();
+ const includeObjectives=url.searchParams.get("includeObjectives")==="1";
+ if(includeObjectives&&(!level||!subject))return NextResponse.json({error:"Selecciona nivel y asignatura."},{status:400});
  const where:any={active:true};
  if(level)where.level=level;
  if(subject)where.subject=subject;
@@ -16,7 +18,12 @@ export async function GET(req:Request){
   include:{objectives:{include:{objective:true}}},
   orderBy:[{level:"asc"},{subject:"asc"},{number:"asc"}]
  });
- return NextResponse.json({units:units.map((u:any)=>({...u,objectives:u.objectives.map((x:any)=>x.objective)}))});
+ const mappedUnits=units.map((u:any)=>({...u,objectives:u.objectives.map((x:any)=>x.objective)}));
+ if(includeObjectives){
+  const objectives=await prisma.learningObjective.findMany({where:{level,subject},orderBy:{code:"asc"}});
+  return NextResponse.json({units:mappedUnits,objectives},{headers:{"Cache-Control":"no-store"}});
+ }
+ return NextResponse.json({units:mappedUnits});
 }
 
 // Deployment refresh: curriculum unit bank

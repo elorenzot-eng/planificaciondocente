@@ -11,7 +11,7 @@ async function currentUser(){const s=await getSession();if(!s?.id)return null;co
 function outputText(data:any){if(typeof data?.output_text==="string")return data.output_text;return (data?.output||[]).flatMap((o:any)=>o.content||[]).filter((c:any)=>c.type==="output_text").map((c:any)=>c.text).join("")}
 export async function GET(req:Request){
  const u=await currentUser();if(!u)return NextResponse.json({error:"No autorizado"},{status:401});
- const jobId=req?new URL(req.url).searchParams.get("jobId"):null;
+ const params=req?new URL(req.url).searchParams:null;const jobId=params?.get("jobId");
  if(jobId){
   const job=await prisma.assessmentGenerationJob.findFirst({where:{id:jobId,userId:u.id}});
   if(!job)return NextResponse.json({error:"Solicitud de evaluación no encontrada."},{status:404});
@@ -32,7 +32,7 @@ export async function GET(req:Request){
  const where:any={academicYear:{year:2027}};if(u.role==="DOCENTE"){if(!u.schoolId)return NextResponse.json({error:"Usuario docente sin establecimiento"},{status:403});where.schoolId=u.schoolId;if(u.accountType!=="INDIVIDUAL")where.teachingAssignments={some:{teacherId:u.id}}}else if(u.role==="DIRECTOR"||u.role==="UTP"){if(!u.schoolId)return NextResponse.json({error:"Usuario sin establecimiento"},{status:403});where.schoolId=u.schoolId}else if(u.role==="SOSTENEDOR"){if(!u.organizationId)return NextResponse.json({error:"Usuario sin organización"},{status:403});where.school={organizationId:u.organizationId}};
  const courses=await prisma.course.findMany({where,include:{teachingAssignments:{where:u.role==="DOCENTE"?{teacherId:u.id}:{},select:{subject:true,teacherId:true}},academicYear:true},orderBy:{name:"asc"}});
  const objectives=await prisma.learningObjective.findMany({include:{moduleLinks:{include:{module:true}}},orderBy:[{level:"asc"},{subject:"asc"},{code:"asc"}]}); const tpModules=await prisma.curriculumModule.findMany({where:{active:true},include:{objectives:{include:{objective:true}},units:{where:{active:true},include:{objectives:{include:{objective:true}}},orderBy:{number:"asc"}}},orderBy:[{specialty:"asc"},{level:"asc"},{code:"asc"}]});
- const assessmentScope:any=u.role==="DOCENTE"?{userId:u.id}:u.role==="SOSTENEDOR"?{course:{school:{organizationId:u.organizationId}}}:u.role==="DIRECTOR"||u.role==="UTP"?{course:{schoolId:u.schoolId}}:{};const assessments=await prisma.assessment.findMany({where:assessmentScope,include:{course:true,objectives:{include:{objective:true}},result:true},orderBy:{createdAt:"desc"},take:10});
+ const assessmentScope:any=u.role==="DOCENTE"?{userId:u.id}:u.role==="SOSTENEDOR"?{course:{school:{organizationId:u.organizationId}}}:u.role==="DIRECTOR"||u.role==="UTP"?{course:{schoolId:u.schoolId}}:{};const assessments=params?.get("catalog")==="1"?[]:await prisma.assessment.findMany({where:assessmentScope,include:{course:true,objectives:{include:{objective:true}},result:true},orderBy:{createdAt:"desc"},take:10});
  return NextResponse.json({courses,objectives,tpModules,assessments,aiReady:!!process.env.OPENAI_API_KEY,accountType:u.accountType});
 }
 export async function POST(req:Request){
