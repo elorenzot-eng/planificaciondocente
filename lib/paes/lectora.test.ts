@@ -1,6 +1,6 @@
 import type { LectoraExam } from "./lectora";
 import { reviewLectoraExam, type ReviewedLectoraMatrix } from "./lectora-review";
-import { buildLectoraPrompt, parseAndReviewLectoraResponse, planLectoraBatches, assembleLectoraBatches } from "./lectora-generator";
+import { buildLectoraPrompt, parseAndReviewLectoraResponse, planLectoraBatches, assembleLectoraBatches, type LectoraGenerationRequest } from "./lectora-generator";
 import { generateCompleteLectoraDraft, resumeCompleteLectoraDraft } from "./lectora-openai.server";
 import { createLectoraPrintableHtml } from "./lectora-print";
 
@@ -172,7 +172,7 @@ export async function testLectoraResume(): Promise<void> {
   };
   let calls = 0;
   let failAfterThree = true;
-  const generate = async ({ matrix: batch }: { matrix: ReviewedLectoraMatrix; difficulty: "Mixta" }) => {
+  const generate = async ({ matrix: batch }: LectoraGenerationRequest) => {
     calls++;
     if (failAfterThree && calls === 4) throw new Error("Interrupción simulada");
     const genres = (["Literario", "No literario"] as const)
@@ -196,7 +196,7 @@ export async function testLectoraResume(): Promise<void> {
     throw new Error("No se conservaron los tres bloques confirmados");
   failAfterThree = false;
   const result = await resumeCompleteLectoraDraft({ matrix, difficulty: "Mixta" }, store, generate);
-  if (calls !== 8 || state.nextPart !== 7 || result.exam.items.length !== 65 ||
+  if (calls !== 8 || Number(state.nextPart) !== 7 || result.exam.items.length !== 65 ||
       !reviewLectoraExam(result.exam, matrix).valid)
     throw new Error("La reanudación duplicó bloques o produjo un ensayo inválido");
 }

@@ -850,3 +850,19 @@ main>aside .role .logout:hover{background:#d6eefb!important}
 @media screen and (max-width:360px){
  .assessmentExportActions,.assessmentWordActions{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Encabezado común de evaluaciones: vista previa, carpeta y PDF. */
+.assessmentStandardHeader{margin:0 0 18px;color:#172033;break-inside:avoid;font-family:Arial,sans-serif}
+.assessmentStandardTitle{text-align:center;margin:0 0 12px;overflow-wrap:anywhere}
+.assessmentStandardTitle>b{display:block;font-size:15px}
+.assessmentStandardTitle>div{font-size:12px;margin:4px 0}
+.assessmentStandardHeader .assessmentStandardTitle h2{font-size:19px;line-height:1.25;margin:10px 0;color:#172033}
+.assessmentStandardFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid #9aa8b8}
+.assessmentStandardField{display:flex;align-items:baseline;gap:6px;padding:7px 10px;min-height:33px;font-size:12px;border-bottom:1px solid #c4ced9;overflow-wrap:anywhere}
+.assessmentStandardField:nth-child(odd){border-right:1px solid #c4ced9}
+.assessmentStandardField:nth-last-child(-n+2){border-bottom:0}
+.assessmentStandardField>b{flex-shrink:0;max-width:60%;white-space:normal}
+.assessmentStandardField>span{min-width:0;flex:1}
+.assessmentBlankLine{display:block;height:15px;border-bottom:1px solid #172033;align-self:center}
+@media screen and (max-width:600px){.assessmentStandardFields{grid-template-columns:minmax(0,1fr)}.assessmentStandardField:nth-child(odd){border-right:0}.assessmentStandardField:nth-last-child(2){border-bottom:1px solid #c4ced9}}
+@media print{.assessmentStandardHeader{color:#000;break-inside:avoid;margin-bottom:5mm}.assessmentStandardFields{grid-template-columns:repeat(2,minmax(0,1fr));border-color:#555}.assessmentStandardField{color:#000;font-size:10pt;min-height:8mm;padding:1.5mm 2mm;border-color:#777}.assessmentStandardHeader .assessmentStandardTitle h2{color:#000;font-size:15pt;margin:3mm 0}.assessmentStandardTitle>b{font-size:11pt}.assessmentStandardTitle>div{font-size:9pt}}

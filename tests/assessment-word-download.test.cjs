@@ -3,6 +3,9 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const ts=require("typescript");
 const {inflateRawSync}=require("node:zlib");
+const headerModule={exports:{}};
+new Function("exports","module",ts.transpileModule(fs.readFileSync("lib/assessment-header.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(headerModule.exports,headerModule);
+const {assessmentHeader,assessmentContext}=headerModule.exports;
 const page=fs.readFileSync("app/page.tsx","utf8");
 const css=fs.readFileSync("app/globals.css","utf8");
 const exportSource=page.slice(page.indexOf("async function downloadAssessmentWord"),page.indexOf("function assessmentDocumentSubject"));
@@ -26,7 +29,7 @@ function harness(){
  const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=","base64");
  const url={createObjectURL:b=>{blob=b;return "blob:test"},revokeObjectURL:()=>{}};
  const doc={createElement:()=>({style:{},set download(v){filename=v},click(){clicked=true},remove(){removed=true}}),body:{appendChild:()=>{}}};
- const fn=new Function("require","URL","document","assessmentVisualPng","difficultySummary","difficultyBands","assessmentCorrectAnswer","setTimeout",code+";return downloadAssessmentWord")(require,url,doc,async x=>x.visual?{bytes:new Uint8Array(png),width:100,height:100}:null,()=>"Mixta: Baja 30%, Media 40%, Alta 30%",["Baja","Media","Alta"],x=>x.respuestaCorrecta,fn=>fn());
+ const fn=new Function("require","URL","document","assessmentVisualPng","difficultySummary","difficultyBands","assessmentCorrectAnswer","setTimeout","assessmentHeader",code+";return downloadAssessmentWord")(require,url,doc,async x=>x.visual?{bytes:new Uint8Array(png),width:100,height:100}:null,x=>x?"Mixta: Baja 30%, Media 40%, Alta 30%":"",["Baja","Media","Alta"],x=>x.respuestaCorrecta,fn=>fn(),assessmentHeader);
  return {fn,result:async()=>({bytes:Buffer.from(await blob.arrayBuffer()),filename,clicked,removed,type:blob.type})}
 }
 test("actual DOCX download creates editable student and teacher files, preserves images, and protects the answer key",async()=>{
@@ -43,8 +46,8 @@ test("saved evaluations are recovered using a read-only request and re-exported 
  const source=page.slice(page.indexOf("function assessmentDocumentSubject"),page.indexOf("function AssessmentWordActions"));
  const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText;
  let calls=[];const saved={content:{items:[{numero:1}]},objectives:[{objective:{subject:"Historia"}}]};
- const get=new Function("fetch",js+";return savedAssessmentForWord")(async (url,options)=>{calls.push([url,options]);return {ok:true,json:async()=>({document:saved})}});
- assert.deepEqual(await get({id:"saved/1"}),{content:saved.content,subject:"Historia"});
+ const get=new Function("fetch","assessmentContext",js+";return savedAssessmentForWord")(async (url,options)=>{calls.push([url,options]);return {ok:true,json:async()=>({document:saved})}},assessmentContext);
+ assert.deepEqual(await get({id:"saved/1"}),{content:saved.content,subject:"Historia",context:assessmentContext(saved,"Historia")});
  assert.deepEqual(calls,[["/api/my-folder?id=saved%2F1&kind=assessment",{cache:"no-store"}]]);
  assert.match(page,/AssessmentWordActions getDocument=\{\(\)=>savedAssessmentForWord\(x\)\}/);
  assert.match(page,/AssessmentWordActions key=\{opened.id\}/);
@@ -58,4 +61,14 @@ test("Word actions are the first visible options, wrap within the preview and fi
  assert.match(css,/\.assessmentWordActions>button\{[^}]*min-width:0;max-width:100%;white-space:normal/);
  assert.match(css,/@media screen and \(max-width:360px\)\{[\s\S]*?\.assessmentExportActions,\.assessmentWordActions\{grid-template-columns:minmax\(0,1fr\)/);
  assert.match(page,/Preparando Word editable/);
+});
+
+test("student and teacher DOCX include the standard identification fields and configured cut score",async()=>{
+ const p={encabezado:{schoolName:"Colegio de prueba",teacherName:"Profesora de prueba",asignatura:"Matemática",curso:"4° Básico",tipo:"SUMMATIVE"},objetivoEvaluacion:"Resolver problemas",contenidosEvaluar:["Fracciones"],criterios:["Aplica procedimientos"],instrucciones:"Responde",configuracionSumativa:{puntajeTotal:40,porcentajeExigencia:60,puntajeAprobacion:24},items:[{enunciado:"Calcula",puntaje:2,respuestaCorrecta:"RESPUESTA_RESERVADA"}]};
+ for(const showAnswers of [false,true]){
+  const {fn,result}=harness();await fn(p,"",showAnswers,{objectives:[{code:"OA 01",text:"Objetivo oficial"}]});
+  const xml=unzip((await result()).bytes,"word/document.xml").toString("utf8");
+  for(const label of ["Colegio de prueba","Matemática","Profesora de prueba","Nombre alumno","Curso","4° Básico","Fecha","Puntaje total","40 pts.","Puntaje de corte","24 pts.","Puntaje obtenido","Nota","60%","Objetivo de la evaluación","Contenidos a evaluar","Fracciones","Criterios e indicadores de la evaluación","Instrucciones","OA 01"])assert.ok(xml.includes(label),label);
+  assert.match(xml,/<w:tbl>/);assert.equal(xml.includes("RESPUESTA_RESERVADA"),showAnswers);
+ }
 });
