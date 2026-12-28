@@ -25,3 +25,44 @@ export function assessmentAnswer(item: any): string {
   const index=alternatives.findIndex((a:any)=>a && typeof a==="object" && (a.correcta===true||a.correct===true||a.esCorrecta===true));
   return index<0?"":assessmentOption(alternatives[index],index);
 }
+
+/**
+ * Convert only student-facing instruction fields to readable lines.
+ * Legacy assessments can contain a nested header and directions, sometimes
+ * serialized as JSON. Never serialize that entire object into the test.
+ */
+export function assessmentInstructionLines(value: unknown): string[] {
+  function read(input: unknown, depth: number): string[] {
+    if (depth > 12 || input == null) return [];
+    if (typeof input === "string") {
+      const text = input.trim();
+      if (!text) return [];
+      const structured = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+      if (/^[\[{]/.test(structured) || text.startsWith("```")) {
+        try { return read(JSON.parse(structured), depth + 1); }
+        catch { return []; } // Invalid structured data is not a student instruction.
+      }
+      return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    }
+    if (Array.isArray(input)) return input.flatMap(item => read(item, depth + 1));
+    if (typeof input !== "object") return [];
+    const fields = input as Record<string, unknown>;
+    // Explicit student fields take precedence over general directions.
+    for (const key of ["indicacionesEstudiante", "instruccionesEstudiante", "indicacionesAlumno", "instruccionesAlumno", "instrucciones", "indicaciones", "instruccionesGenerales", "indicacionesGenerales", "pasos", "texto", "contenido", "descripcion", "indicacion", "instruccion", "enunciado"]) {
+      if (!Object.prototype.hasOwnProperty.call(fields, key)) continue;
+      const lines = read(fields[key], depth + 1);
+      if (lines.length) return lines;
+    }
+    return [];
+  }
+  return [...new Set(read(value, 0))];
+}
+
+export function assessmentStudentInstructions(content: any): string[] {
+  if (!content) return [];
+  for (const value of [content.instrucciones, content.indicacionesEstudiante, content.instruccionesEstudiante, content.indicaciones]) {
+    const lines = assessmentInstructionLines(value);
+    if (lines.length) return lines;
+  }
+  return [];
+}

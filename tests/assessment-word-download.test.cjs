@@ -4,7 +4,7 @@ const fs=require("node:fs");
 const ts=require("typescript");
 const {inflateRawSync}=require("node:zlib");
 function load(file,mocks={}){
- const code=ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText;
+ const code=ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  const mod={exports:{}};new Function("require","exports","module",code)(name=>Object.hasOwn(mocks,name)?mocks[name]:require(name),mod.exports,mod);return mod.exports;
 }
 const header=load("lib/assessment-header.ts");
@@ -40,7 +40,7 @@ test("real server DOCX includes the reference format, correct alternatives, edit
   assert.doesNotMatch(xml,/A\) A\.|B\) B\)|C\) C\./);
   assert.ok(unzip(bytes,/^word\/media\/.*\.png$/).length>0);
   assert.match(xml,/<w:tbl>/);assert.match(xml,/<w:sz w:val="32"/);
-  const meta=unzip(bytes,"docProps/core.xml").toString("utf8");assert.match(meta,/2026-12-28-v2/);
+  const meta=unzip(bytes,"docProps/core.xml").toString("utf8");assert.match(meta,/2026-12-28-v3/);
   if(showAnswers){assert.match(xml,/CLAVE-EXCLUSIVA/);assert.match(xml,/PAUTA-EXCLUSIVA/);assert.match(xml,/Grado de dificultad/)}else{assert.doesNotMatch(xml,/CLAVE-EXCLUSIVA|PAUTA-EXCLUSIVA/)}
  }
 });
@@ -55,7 +55,7 @@ test("actual export endpoint returns versioned no-cache DOCX, enforces scope and
  const route=load("app/api/assessment-export/route.ts",{"next/server":{NextResponse:{json:(o,opts)=>Response.json(o,opts)}},"../../../lib/auth":{getSession:async()=>session},"../../../lib/prisma":{prisma},"../../../lib/assessment-word.server":word});
  const req=(id=saved.id,version="student")=>new Request("https://educantay.cl/api/assessment-export?"+new URLSearchParams({id,version}));
  const r=await route.GET(req());
- assert.equal(r.status,200);assert.equal(r.headers.get("Content-Type"),word.ASSESSMENT_WORD_MIME);assert.match(r.headers.get("Cache-Control"),/no-store/);assert.equal(r.headers.get("X-EducAntay-Assessment-Format"),"2026-12-28-v2");assert.match(r.headers.get("Content-Disposition"),/Formato_v2_Estudiante.docx/);
+ assert.equal(r.status,200);assert.equal(r.headers.get("Content-Type"),word.ASSESSMENT_WORD_MIME);assert.match(r.headers.get("Cache-Control"),/no-store/);assert.equal(r.headers.get("X-EducAntay-Assessment-Format"),"2026-12-28-v3");assert.match(r.headers.get("Content-Disposition"),/Formato_v3_Estudiante.docx/);
  assert.doesNotMatch(unzip(Buffer.from(await r.arrayBuffer()),"word/document.xml").toString("utf8"),/CLAVE-EXCLUSIVA/);
  assert.deepEqual(calls[0],{id:saved.id,userId:"teacher-1"});
  user={...user,id:"other"};assert.equal((await route.GET(req())).status,404);
@@ -68,8 +68,8 @@ test("client download uses only the versioned server endpoint for both new and s
  const a=page.indexOf("async function downloadAssessmentWord");const b=page.indexOf("function AssessmentWordActions",a);
  const compiled=ts.transpileModule(page.slice(a,b),{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText;
  let calls=[],filename,clicked=false;
- const fn=new Function("fetch","URL","document","setTimeout",compiled+";return downloadAssessmentWord")(async(url,opts)=>{calls.push([url,opts]);return new Response(new Blob(["docx"]),{headers:{"X-EducAntay-Assessment-Format":"2026-12-28-v2"}})},{createObjectURL:()=>"blob:word",revokeObjectURL:()=>{}},{createElement:()=>({style:{},set download(v){filename=v},click(){clicked=true},remove(){}}),body:{appendChild(){}}},f=>f());
- await fn(saved.id,false);assert.ok(clicked);assert.match(filename,/Formato_v2_Estudiante.docx/);assert.deepEqual(calls,[["/api/assessment-export?id=saved%2F1&version=student",{cache:"no-store"}]]);
+ const fn=new Function("fetch","URL","document","setTimeout",compiled+";return downloadAssessmentWord")(async(url,opts)=>{calls.push([url,opts]);return new Response(new Blob(["docx"]),{headers:{"X-EducAntay-Assessment-Format":"2026-12-28-v3"}})},{createObjectURL:()=>"blob:word",revokeObjectURL:()=>{}},{createElement:()=>({style:{},set download(v){filename=v},click(){clicked=true},remove(){}}),body:{appendChild(){}}},f=>f());
+ await fn(saved.id,false);assert.ok(clicked);assert.match(filename,/Formato_v3_Estudiante.docx/);assert.deepEqual(calls,[["/api/assessment-export?id=saved%2F1&version=student",{cache:"no-store"}]]);
  assert.match(page,/<AssessmentWordActions key=\{result.id\} assessmentId=\{result.id\}/);
  assert.match(page,/<AssessmentWordActions key=\{opened.id\} assessmentId=\{opened.id\}/);
  assert.match(page,/<AssessmentWordActions assessmentId=\{x.id\}/);
@@ -89,4 +89,48 @@ test("root page is rendered dynamically so it does not point to stale client bun
  assert.match(root,/export const dynamic = "force-dynamic"/);
  assert.match(root,/export const revalidate = 0/);
  assert.doesNotMatch(root,/"use client"/);
+});
+
+const visibleInstructions=[
+ "Lee atentamente cada enunciado antes de responder.",
+ "Responde todos los ítems de selección múltiple marcando una sola alternativa.",
+ "En los ítems de respuesta abierta, fundamenta tus ideas con conceptos científicos y ejemplos pertinentes.",
+ "Revisa tus respuestas antes de entregar la prueba.",
+ "Cada ítem tiene un puntaje de 2 puntos."
+];
+const legacyInstructions={
+ encabezado:{rotulo:"EVALUACIÓN SUMATIVA",unidad:"Seguridad, Prevención y Autocuidado",colegio:"Colegio de prueba",duracion:"60 minutos",profesor:"Docente de prueba",anioEscolar:"2027",departamento:"Ciencias de la ciudadanía"},
+ indicacionesEstudiante:visibleInstructions,
+ indicacionesDocente:["SOLO-DOCENTE"],
+ pautaCorreccion:"CLAVE-NO-IMPRIMIR"
+};
+test("instruction normalization supports the reported nested format, serialized and fenced JSON, plain text and arrays",()=>{
+ for(const input of [legacyInstructions,JSON.stringify(legacyInstructions),"```json\n"+JSON.stringify(legacyInstructions)+"\n```",visibleInstructions,visibleInstructions.join("\n")]){
+  assert.deepEqual(format.assessmentInstructionLines(input),visibleInstructions);
+ }
+ assert.deepEqual(format.assessmentInstructionLines({instrucciones:{indicacionesEstudiante:[{texto:"Lee."},{instruccion:"Responde."},"Lee."]}}),["Lee.","Responde."]);
+ assert.deepEqual(format.assessmentInstructionLines({encabezado:{colegio:"No mostrar"},indicacionesDocente:["No mostrar"],respuestaCorrecta:"No mostrar"}),[]);
+ assert.deepEqual(format.assessmentInstructionLines('{"encabezado":{'),[]);
+ assert.deepEqual(format.assessmentStudentInstructions({instrucciones:{},indicacionesEstudiante:["Lee."]}),["Lee."]);
+});
+test("legacy instructions appear as separate readable paragraphs in real Word and preview/PDF markup",async()=>{
+ const React=require("react"),{renderToStaticMarkup}=require("react-dom/server");
+ const component=load("components/AssessmentInstructions.tsx",{"../lib/assessment-export-format":format}).default;
+ for(const input of [legacyInstructions,JSON.stringify(legacyInstructions)]){
+  const content={...saved.content,instrucciones:input};
+  for(const teacher of [false,true]){
+   const xml=unzip(await word.buildAssessmentWord({...saved,content},teacher),"word/document.xml").toString("utf8");
+   const instructions=xml.slice(xml.indexOf("4.- Instrucciones:"),xml.indexOf("Ítems"));
+   for(const line of visibleInstructions)assert.ok(instructions.includes(line+"</w:t></w:r></w:p>"),line);
+   assert.doesNotMatch(instructions,/encabezado|indicacionesEstudiante|SOLO-DOCENTE|CLAVE-NO-IMPRIMIR|rotulo|\{"/);
+  }
+  const html=renderToStaticMarkup(React.createElement(component,{content}));
+  assert.match(html,/<h3>4.- Instrucciones:<\/h3>/);
+  for(const line of visibleInstructions)assert.ok(html.includes("<p>"+line+"</p>"),line);
+  assert.doesNotMatch(html,/encabezado|indicacionesEstudiante|SOLO-DOCENTE|CLAVE-NO-IMPRIMIR/);
+ }
+ const invalid=renderToStaticMarkup(React.createElement(component,{content:{instrucciones:'{"encabezado":{'}}));
+ assert.match(invalid,/<p>_+<\/p>/);
+ assert.doesNotMatch(invalid,/encabezado/);
+ assert.equal((page.match(/<AssessmentInstructions content=\{p\}\/>/g)||[]).length,2);
 });
