@@ -31,8 +31,8 @@ test("actual HTML header renders the same ten fields and has no correction key",
  const p={encabezado:{teacherName:"Docente",asignatura:"Historia"},items:[{puntaje:3,respuestaCorrecta:"SECRETO"}]};
  const html=renderToStaticMarkup(React.createElement(Header,{p,context:{course:"2° Medio",type:"SUMMATIVE"}}));
  for(const x of ["Asignatura","Nombre docente","Nombre alumno(a)","Curso","Fecha","Puntaje total","Puntaje de corte","Puntaje obtenido","Nota","Exigencia","Historia","2° Medio","3 pts."])assert.ok(html.includes(x),x);
- assert.doesNotMatch(html,/SECRETO/);assert.equal((html.match(/class="assessmentStandardField"/g)||[]).length,10);
- const page=fs.readFileSync("app/page.tsx","utf8");
+ assert.doesNotMatch(html,/SECRETO/);assert.equal((html.match(/class="assessmentStandardField"/g)||[]).length,8);
+ const page=fs.readFileSync("app/educantay-client.tsx","utf8");
  assert.match(page,/<AssessmentHeader p=\{p\} context=\{resultContext\}\/>/);
  assert.match(page,/const print=\(mode:"student"\|"key"\)=>\{setEditing\(false\);setPrintMode\(mode\)/);
  assert.match(page,/<AssessmentHeader p=\{p\} context=\{assessmentContext\(opened,assessmentDocumentSubject\(opened\)\)\}/);

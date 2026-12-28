@@ -38,9 +38,9 @@ test("only safe raster sources or generated SVG are displayed; teacher image tak
  assert.equal(visualMatchesMode(specimens[8],"mapa"),true);
 });
 test("visual request, validation, saved uploads and both export formats are wired",()=>{
- const page=fs.readFileSync(path.join(__dirname,"../app/page.tsx"),"utf8"),api=fs.readFileSync(path.join(__dirname,"../app/api/ai-assessment/route.ts"),"utf8"),client=fs.readFileSync(path.join(__dirname,"../components/AssessmentItemVisual.tsx"),"utf8");
+ const page=fs.readFileSync(path.join(__dirname,"../app/educantay-client.tsx"),"utf8"),api=fs.readFileSync(path.join(__dirname,"../app/api/ai-assessment/route.ts"),"utf8"),client=fs.readFileSync(path.join(__dirname,"../components/AssessmentItemVisual.tsx"),"utf8");
  assert.ok(page.includes("header,includeImages,visualMode,maxVisuals"));
- assert.ok(page.includes("new d.ImageRun({type:\"png\""));
+ assert.ok(fs.readFileSync(path.join(__dirname,"../lib/assessment-word.server.ts"),"utf8").includes("new d.ImageRun({type:\"png\""));
  assert.ok(page.includes("visualSource:\"DOCENTE\""));
  assert.ok((page.match(/<AssessmentItemVisual item=/g)||[]).length>=3);
  assert.ok(page.includes("printWithAssessmentImages()"));

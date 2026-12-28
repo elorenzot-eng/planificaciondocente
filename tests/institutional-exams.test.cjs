@@ -33,7 +33,7 @@ test("all PAES API handlers enforce the central guard and dedicated pages enforc
  assert.match(read("app/api/omr/hoja/route.ts"),/!canAccessInstitutionalExams\(account\)/);
 });
 test("individual menu, dashboard and saved folder no longer offer SIMCE or PAES",()=>{
- const p=read("app/page.tsx");
+ const p=read("app/educantay-client.tsx");
  const menu=p.match(/user\.accountType==="INDIVIDUAL"\?\[([^\]]+)\]:\(permissions/);
  assert.ok(menu);assert.doesNotMatch(menu[1],/SIMCE|PAES/);
  assert.doesNotMatch(p,/className="individualAction assessment" href="\/ensayos-(simce|paes)"/);

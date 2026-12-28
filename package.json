@@ -28,7 +28,8 @@
     "jose": "^6.1.0",
     "pdfjs-dist": "^4.10.38",
     "xlsx": "^0.18.5",
-    "docx": "^9.5.1"
+    "docx": "^9.5.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "prisma": "^6.16.2"

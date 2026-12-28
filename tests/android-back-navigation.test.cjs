@@ -33,7 +33,7 @@ test("Protected layouts and workspace contain the Android back button",()=>{
   const back=readFileSync("components/NativeBackBar.tsx","utf8");
   assert.match(back,/isEducAntayNative\(\)/);assert.match(back,/if \(!native\) return null/);
   assert.match(back,/Regresar/);
-  assert.match(readFileSync("app/page.tsx","utf8"),/<NativeBackBar onBack=\{goBack\}/);
+  assert.match(readFileSync("app/educantay-client.tsx","utf8"),/<NativeBackBar onBack=\{goBack\}/);
   for(const path of ["ensayos-simce","ensayos-paes","ecep-ia","recursos-aprendizaje","portafolio-evidencias","analitica-institucional"]){
     const source=readFileSync("app/"+path+"/layout.tsx","utf8");
     assert.match(source,/await require(?:PageUser|InstitutionalExamUser)\(\)/);
