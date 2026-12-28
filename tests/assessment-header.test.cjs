@@ -34,5 +34,6 @@ test("actual HTML header renders the same ten fields and has no correction key",
  assert.doesNotMatch(html,/SECRETO/);assert.equal((html.match(/class="assessmentStandardField"/g)||[]).length,10);
  const page=fs.readFileSync("app/page.tsx","utf8");
  assert.match(page,/<AssessmentHeader p=\{p\} context=\{resultContext\}\/>/);
+ assert.match(page,/const print=\(mode:"student"\|"key"\)=>\{setEditing\(false\);setPrintMode\(mode\)/);
  assert.match(page,/<AssessmentHeader p=\{p\} context=\{assessmentContext\(opened,assessmentDocumentSubject\(opened\)\)\}/);
 });
