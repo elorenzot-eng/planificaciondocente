@@ -5,19 +5,20 @@ import {assessmentAnswer,assessmentOption,assessmentStudentInstructions,assessme
 import {assessmentVisualSource} from "./assessment-visual";
 import {difficultySummary,difficultyBands} from "./assessment-difficulty";
 
-export const ASSESSMENT_WORD_FORMAT = "2026-12-28-v3";
+export const ASSESSMENT_WORD_FORMAT = "2026-12-28-v4";
 export const ASSESSMENT_WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export function assessmentWordFilename(teacher:boolean) {
- return "EducAntay_Evaluacion_Formato_v3_"+(teacher?"Pauta_Docente":"Estudiante")+".docx";
+ return "EducAntay_Evaluacion_Formato_v4_"+(teacher?"Pauta_Docente":"Estudiante")+".docx";
 }
 
 async function visualPng(item:any) {
  const src=assessmentVisualSource(item);
  if(!src)return null;
  const split=src.indexOf(",");
- const bytes=src.startsWith("data:image/svg+xml")?Buffer.from(decodeURIComponent(src.slice(split+1))):Buffer.from(src.slice(split+1),"base64");
- const result=await sharp(bytes,{limitInputPixels:20_000_000}).resize({width:1000,height:640,fit:"inside",withoutEnlargement:true}).flatten({background:"#ffffff"}).png().toBuffer({resolveWithObject:true});
- const scale=Math.min(1,500/result.info.width,320/result.info.height);
+ const isSvg=src.startsWith("data:image/svg+xml");
+ const bytes=isSvg?Buffer.from(decodeURIComponent(src.slice(split+1))):Buffer.from(src.slice(split+1),"base64");
+ const result=await sharp(bytes,{limitInputPixels:20_000_000,...(isSvg?{density:144}:{})}).resize({width:isSvg?1440:1000,height:isSvg?1000:640,fit:"inside",withoutEnlargement:true}).flatten({background:"#ffffff"}).png().toBuffer({resolveWithObject:true});
+ const scale=Math.min(1,(isSvg?590:500)/result.info.width,(isSvg?410:320)/result.info.height);
  return {bytes:result.data,width:Math.max(1,Math.round(result.info.width*scale)),height:Math.max(1,Math.round(result.info.height*scale))};
 }
 
