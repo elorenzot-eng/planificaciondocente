@@ -834,3 +834,19 @@ main>aside .role .logout:hover{background:#d6eefb!important}
 .ecep-quiz-layout .ecep-questions-list{display:flex!important;flex-direction:column!important;grid-template-columns:1fr!important;align-items:stretch!important;gap:18px!important;width:100%!important;max-width:none!important;min-width:0!important}
 .ecep-quiz-layout .ecep-question-card{display:block!important;flex:none!important;grid-column:1 / -1!important;width:100%!important;max-width:none!important;min-width:0!important;box-sizing:border-box!important}
 .ecep-quiz-layout .ecep-quiz-option>span{display:block!important;flex:1 1 auto!important;min-width:0!important;width:auto!important}
+
+/* Evaluation downloads: never clip Word actions in the narrow preview or on mobile. */
+@media screen{
+ .assessmentExportActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;width:100%;max-width:100%}
+ .assessmentWordActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;width:100%;max-width:100%;grid-column:1/-1}
+ .assessmentExportActions>button,.assessmentWordActions>button{box-sizing:border-box;width:100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:48px;line-height:1.3;padding:10px 8px;height:auto}
+ .assessmentWordActions>.assessmentWordButton{border:1px solid #2563eb;background:#eff6ff;color:#123f6d;border-radius:10px;font-weight:800}
+ .assessmentWordActions>.assessmentWordButton:hover{background:#dbeafe;border-color:#1d4ed8}
+ .assessmentExportActions>.assessmentEditAction,.assessmentWordActions>.assessmentWordStatus{grid-column:1/-1}
+ .assessmentWordStatus{margin:0;white-space:normal;overflow-wrap:anywhere}
+ .folderActions>.assessmentWordActions,.documentTopActions>.assessmentWordActions{flex:1 1 100%}
+ .builder>.preview{min-width:0}
+}
+@media screen and (max-width:360px){
+ .assessmentExportActions,.assessmentWordActions{grid-template-columns:minmax(0,1fr)}
+}
