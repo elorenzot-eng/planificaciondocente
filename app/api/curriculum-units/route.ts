@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "../../../lib/prisma";
 import { getSession } from "../../../lib/auth";
+import { verifiedAnnualUnits } from "../../../lib/annual-planning";
 
 export async function GET(req:Request){
  const s=await getSession();
@@ -21,7 +22,12 @@ export async function GET(req:Request){
  const mappedUnits=units.map((u:any)=>({...u,objectives:u.objectives.map((x:any)=>x.objective)}));
  if(includeObjectives){
   const objectives=await prisma.learningObjective.findMany({where:{level,subject},orderBy:{code:"asc"}});
-  return NextResponse.json({units:mappedUnits,objectives},{headers:{"Cache-Control":"no-store"}});
+  // Use the same verified official unit matrices as annual planning. Keep only IDs
+  // present in this exact level/subject catalog; never fabricate or expand a unit's OA.
+  const byId=new Map(objectives.map(o=>[o.id,o]));
+  const resolved=verifiedAnnualUnits(level,subject,objectives,mappedUnits.map(u=>({id:u.id,number:u.number,title:u.title,objectiveIds:u.objectives.map((o:any)=>o.id)})));
+  const scopedUnits=mappedUnits.map(u=>({...u,objectives:(resolved.find(r=>r.id===u.id)?.objectiveIds||[]).map(id=>byId.get(id)).filter(Boolean)}));
+  return NextResponse.json({units:scopedUnits,objectives},{headers:{"Cache-Control":"no-store"}});
  }
  return NextResponse.json({units:mappedUnits});
 }
