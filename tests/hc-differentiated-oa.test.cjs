@@ -27,3 +27,17 @@ test("HC alias normalization from institutional courses preserves TP and unrelat
  for(const level of ["3° Medio","4° Medio"])for(const a of catalog.hcDifferentiatedCatalog){const c=h.hcCatalogCourse({level,track:"HC",teachingAssignments:[{subject:a.name}]});assert.ok(subjects.includes(c.teachingAssignments[0].subject));assert.equal(c.level,level+" HC");const b=blocks.find(x=>x.level===c.level&&x.subject===c.teachingAssignments[0].subject);assert.equal(registry.expectedOACount(c.level,b.subject),b.expected);assert.ok(registry.isCatalogBlockSeeded(c.level,b.subject))}
  assert.equal(h.hcCatalogLevel("3° Medio","TP"),"3° Medio");assert.equal(h.hcCatalogSubject("2° Medio","física"),"física");assert.equal(h.hcCatalogSubject("3° Medio HC","Electivo propio"),"Electivo propio");
 });
+
+test("Evaluaciones IA: endpoint de OA devuelve los siete objetivos de Mundo Global en ambos niveles",async()=>{
+ const fs=require("node:fs"),ts=require("typescript");
+ const records=[],units=[];
+ const db={learningObjective:{findMany:async({where})=>records.filter(o=>(typeof where.level==="string"?o.level===where.level:where.level.in.includes(o.level))&&(typeof where.subject==="string"?o.subject===where.subject:where.subject.in.includes(o.subject))),createMany:async({data})=>records.push(...data)},curriculumUnit:{findMany:async({where})=>units.filter(o=>(typeof where.level==="string"?o.level===where.level:where.level.in.includes(o.level))&&(typeof where.subject==="string"?o.subject===where.subject:where.subject.in.includes(o.subject))),createMany:async({data})=>units.push(...data.map(u=>({...u,id:u.level+"|"+u.subject+"|"+u.number,objectives:[]})))}};
+ await reconcile(db);
+ const source=fs.readFileSync("app/api/curriculum-units/route.ts","utf8"),code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+ const mocks={"next/server":{NextResponse:{json:(body,opts={})=>({body,status:opts.status||200})}},"../../../lib/prisma":{prisma:db},"../../../lib/auth":{getSession:async()=>({id:"teacher"})},"../../../lib/annual-planning":{verifiedAnnualUnits:(_level,_subject,_objectives,units)=>units}};
+ const mod={exports:{}};new Function("require","exports","module",code)(name=>{if(!(name in mocks))throw Error("Unexpected import "+name);return mocks[name]},mod.exports,mod);
+ for(const level of ["3° Medio HC","4° Medio HC"]){
+  const result=await mod.exports.GET(new Request("https://educantay.cl/api/curriculum-units?"+new URLSearchParams({level,subject:"Mundo Global",includeObjectives:"1"})));
+  assert.equal(result.status,200);assert.equal(result.body.objectives.length,7);assert.ok(result.body.objectives.every(o=>o.level===level&&o.subject==="Mundo Global"));assert.equal(result.body.units.length,4);
+ }
+});
