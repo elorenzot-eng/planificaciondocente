@@ -82,7 +82,7 @@ export function instrumentPrompt(name:string,count:number):string{
  const common="INSTRUMENTO ESTRUCTURADO, NO ES UNA PRUEBA DE PREGUNTAS. Devuelve items:[], escala:[] y pautaCorreccion:[]; no generes preguntas ni alternativas ficticias. Usa OA reales seleccionados, un código exacto por fila; criterios observables, distintos y alineados al propósito. Incluye interpretacionResultados (texto sobre cómo aplicar/interpretar el instrumento, sin inventar resultados). ";
  const countText="Exactamente "+count+" ";
  switch(kind){
- case "rubric":return common+countText+"criterios. Devuelve rubricaMatriz:{niveles:[{nombre}],criterios:[{criterio,oa,descriptores:[texto por nivel]}]}. Cuatro niveles de mayor a menor logro, cuatro descriptores cualitativamente distintos por fila. No repitas descriptores genéricos. "+(name==="Mapa conceptual o mental"?"Incluye actividad (consigna completa para elaborar el mapa, sin resolverlo) y criterios de jerarquía, relaciones, precisión y organización.":"Incluye actividad (tarea o desempeño que se va a valorar).");
+ case "rubric":return common+countText+"criterios. Devuelve rubricaMatriz:{niveles:[{nombre}],criterios:[{criterio,oa,descriptores:[texto por nivel]}]}. Cuatro niveles de mayor a menor logro, cuatro descriptores cualitativamente distintos por fila. No repitas descriptores genéricos. "+(name==="Mapa conceptual o mental"?"Incluye el campo de primer nivel actividad (consigna completa para elaborar el mapa, sin resolverlo) y criterios de jerarquía, relaciones, precisión y organización.":"La matriz rubricaMatriz es el contenido obligatorio. Si el docente indicó una tarea concreta, incluye el campo de primer nivel actividad como texto; de lo contrario actividad es opcional y puede quedar vacía. Una rúbrica autónoma es válida sin una consigna específica.");
  case "checklist":return common+countText+"indicadores. Devuelve listaCotejo:{categorias:[\"Sí\",\"No\"],indicadores:[{indicador,oa,evidenciaEsperada}]}. Solo respuesta dicotómica; no niveles intermedios.";
  case "scale":return common+countText+"indicadores. Devuelve escalaValoracion:{niveles:[nombres de mayor a menor logro],indicadores:[{indicador,oa,descriptores:[un texto distinto por nivel]}]}. Usa 3 o 4 niveles. "+(["Autoevaluación","Coevaluación"].includes(name)?"Incluye reflexion:[preguntas de reflexión o retroalimentación que responderá la persona evaluadora] y criterios en lenguaje accesible.":"");
  case "observation":case "notebook":return common+countText+"indicadores. Devuelve "+(kind==="observation"?"pautaObservacion":"pautaCuaderno")+":{escala:[nombres de mayor a menor logro],indicadores:[{indicador,oa,evidenciaEsperada}]}. Incluye 3 o 4 categorías claras y observaciones para completar.";
@@ -170,10 +170,13 @@ export function normalizeAssessmentInstrument(candidate:any,options:NormalizeOpt
    const normalized=rows.map((r,i)=>({[kind==="rubric"?"criterio":"indicador"]:r.label,oa:r.oa,descriptores:r.descriptores,...(maxima.length?scoreRow(maxima[i],levels.length):{})}));
    candidate[key]=kind==="rubric"?{niveles:levels.map(nombre=>({nombre})),criterios:normalized}:{niveles:levels,indicadores:normalized};
    candidate.criterios=rows.map(r=>({criterio:r.label,oa:r.oa}));
-   if(kind==="rubric"&&!nonempty(candidate.actividad)){
-    const activity=field(raw.actividad??raw.tarea??candidate.tarea,"texto","descripcion","enunciado");
-    if(activity)candidate.actividad=activity;
-    else throw Error("La rúbrica necesita una tarea o un desempeño que valorar.");
+   if(kind==="rubric"){
+    // A complete rubric can evaluate any performance aligned with its criteria.
+    // Missing optional task text must never invalidate the actual matrix.
+    const sources=[candidate.actividad,candidate.actividadEvaluada,candidate.tarea,candidate.consigna,raw.actividad,raw.tarea,raw.consigna];
+    const activity=sources.map(value=>field(value,"texto","descripcion","enunciado","consigna","tarea")).find(Boolean);
+    candidate.actividad=activity||(instrument==="Mapa conceptual o mental"?
+     "Elabora un mapa conceptual o mental sobre los contenidos de los OA seleccionados. Organiza los conceptos principales y establece relaciones explícitas entre ellos. Revisa los criterios de valoración antes de entregar.":"");
    }
    if(["Autoevaluación","Coevaluación"].includes(instrument)){
     candidate.reflexion=texts(candidate.reflexion);if(!candidate.reflexion.length)throw Error("Faltan las consignas de reflexión.");
@@ -222,8 +225,11 @@ const points=(n:any)=>score(n)==null?"":String(score(n)).replace(".",",")+" pts.
 export function assessmentInstrumentSections(p:any):InstrumentSection[]{
  if(!p)return [];
  const sections:InstrumentSection[]=[];
- if(nonempty(p.actividad))sections.push({title:"Actividad evaluada",fields:[{label:"Tarea o desempeño",value:p.actividad}]});
  const rubric=p.rubricaMatriz;
+ const activity=field(p.actividad,"texto","descripcion","enunciado");
+ if(activity)sections.push({title:"Actividad evaluada",fields:[{label:"Tarea o desempeño",value:activity}]});
+ else if(p.instrumento==="Rúbrica"&&list(rubric?.niveles).length&&list(rubric?.criterios).length)
+  sections.push({title:"Actividad evaluada",fields:[{label:"Tarea o desempeño",value:fill}]});
  if(list(rubric?.niveles).length&&list(rubric?.criterios).length){
   const levels=list(rubric.niveles).map(l=>field(l,"nombre","nivel"));
   sections.push({title:"Rúbrica de evaluación",columns:["Criterio / OA",...levels.map((name,i)=>lines(name,points(rubric.niveles[i]?.puntaje)||undefined))],rows:list(rubric.criterios).map(r=>[

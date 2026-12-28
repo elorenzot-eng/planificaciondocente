@@ -6,10 +6,10 @@ import {assessmentAnswer,assessmentOption,assessmentStudentInstructions,assessme
 import {assessmentVisualSource} from "./assessment-visual";
 import {difficultySummary,difficultyBands} from "./assessment-difficulty";
 
-export const ASSESSMENT_WORD_FORMAT = "2026-12-28-v5";
+export const ASSESSMENT_WORD_FORMAT = "2026-12-28-v6";
 export const ASSESSMENT_WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export function assessmentWordFilename(teacher:boolean) {
- return "EducAntay_Evaluacion_Formato_v5_"+(teacher?"Pauta_Docente":"Estudiante")+".docx";
+ return "EducAntay_Evaluacion_Formato_v6_"+(teacher?"Pauta_Docente":"Estudiante")+".docx";
 }
 
 async function visualPng(item:any) {

@@ -69,12 +69,12 @@ test("difficulty mismatch gets a correction attempt without silently relabeling"
  assert.deepEqual(r.body.assessment.content.items.map(x=>x.dificultad),["Baja","Media","Alta"]);
 });
 
-function jobFixture(responseItems,owner="teacher"){
+function jobFixture(responseItems,owner="teacher",overrides={}){
  const calls={queued:[],reserve:0,release:0,saved:0,ai:0},jobs=new Map(),assessments=new Map();let activeUser=owner;
  const jobDb={findUnique:async({where})=>jobs.get(where.id)||null,findFirst:async({where})=>{const j=jobs.get(where.id);return j?.userId===where.userId?j:null},createMany:async({data})=>{const j=data[0];if(jobs.has(j.id))return {count:0};jobs.set(j.id,{...j,status:"RUNNING",createdAt:new Date()});return {count:1}},updateMany:async({where,data})=>{const j=jobs.get(where.id);if(!j||j.userId!==where.userId||j.status!==where.status)return {count:0};Object.assign(j,data);return {count:1}},update:async({where,data})=>Object.assign(jobs.get(where.id),data)};
  const prisma={assessmentGenerationJob:jobDb,user:{findUnique:async()=>({id:activeUser,active:true,name:"Docente de prueba",role:"DOCENTE",accountType:"INDIVIDUAL",schoolId:"school"})},course:{findUnique:async()=>({id:"course",schoolId:"school",school:{name:"Colegio de prueba"},academicYear:{year:2027},name:"1° Medio",level:"1° Medio",track:"HC",academicYearId:"year",teachingAssignments:[]})},learningObjective:{findMany:async()=>[{id:"oa",code:"OA 01",text:"Analizar transformaciones históricas"}]},assessment:{create:async({data})=>{calls.saved++;const row={id:"exam",...data};assessments.set(row.id,row);return row},findFirst:async({where})=>{const row=assessments.get(where.id);return row?.userId===where.userId?row:null}},$transaction:async fn=>fn(prisma)};
  const route=loadTs("app/api/ai-assessment/route.ts",{"next/server":{after:fn=>calls.queued.push(fn),NextResponse:{json:(body,opts={})=>({body,status:opts.status||200,json:async()=>body})}},"../../../lib/prisma":{prisma},"../../../lib/auth":{getSession:async()=>({id:activeUser})},"../../../lib/ai-entitlement":{checkAiEntitlement:async()=>({ok:true}),reserveAiUse:async(_id,tx)=>{assert.equal(tx,prisma);calls.reserve++;return{ok:true,reserved:true}},releaseAiUse:async()=>{calls.release++}},"../../../lib/generate-educational-image":{generateEducationalImage:async()=>raster},"../../../lib/assessment-visual":visual,"../../../lib/assessment-difficulty":difficulty,"../../../lib/assessment-header":header,"../../../lib/assessment-export-format":format,"../../../lib/assessment-instruments":instruments,"../../../lib/assessment-choice-balance":balance,"../../../lib/hc-catalog-scope":hcScope});
- const jobId="12345678-abcd-efgh-1234-123456789012",req={json:async()=>({jobId,courseId:"course",subject:"Historia, Geografía y Ciencias Sociales",objectiveIds:["oa"],questions:3,totalScore:6,itemScores:[2,2,2],instrument:"Prueba mixta",difficultyLevel:"Mixta",difficultyDistribution:{Baja:30,Media:40,Alta:30},includeImages:true,visualMode:"auto",maxVisuals:2})};
+ const jobId="12345678-abcd-efgh-1234-123456789012",req={json:async()=>({jobId,courseId:"course",subject:"Historia, Geografía y Ciencias Sociales",objectiveIds:["oa"],questions:3,totalScore:6,itemScores:[2,2,2],instrument:"Prueba mixta",difficultyLevel:"Mixta",difficultyDistribution:{Baja:30,Media:40,Alta:30},includeImages:true,visualMode:"auto",maxVisuals:2,...overrides})};
  const get=()=>route.GET({url:"https://educantay.cl/api/ai-assessment?jobId="+jobId});
  async function run(fn){const old=global.fetch,key=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY="test";global.fetch=async()=>{calls.ai++;const result=responseItems.shift();if(!result)throw Error("Unexpected generation");return{ok:true,status:200,json:async()=>({output_text:JSON.stringify(result)})}};try{return await fn()}finally{global.fetch=old;if(key===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=key}}
  return {calls,jobs,jobId,post:()=>route.POST(req),get,run,as:id=>{activeUser=id}};
@@ -150,4 +150,32 @@ test("twice-invalid matrix does not generate an unusable evaluation or charge cr
  const broken=structuredClone(instrumentFixtures["Rúbrica"]);delete broken.rubricaMatriz;
  const f=fixture([broken,broken],raster,"auto",{instrument:"Rúbrica",questions:3});
  const r=await f.run();assert.equal(r.status,502);assert.equal(f.calls.saved.length,0);assert.equal(f.calls.release,1);assert.match(r.body.error,/rubricaMatriz/);
+});
+
+test("production regression: an otherwise complete rubric without actividad completes the asynchronous job on first attempt",async()=>{
+ const raw=structuredClone(instrumentFixtures["Rúbrica"]);delete raw.actividad;
+ const f=jobFixture([raw],"teacher",{instrument:"Rúbrica",questions:3,totalScore:10});
+ await f.run(async()=>{
+  assert.equal((await f.post()).status,202);
+  assert.equal((await f.get()).body.status,"RUNNING");
+  await f.calls.queued[0]();
+  const result=(await f.get()).body;
+  assert.equal(result.status,"COMPLETED",JSON.stringify(result));
+  const p=result.assessment.content;
+  assert.equal(f.calls.ai,1);assert.equal(f.calls.reserve,1);assert.equal(f.calls.saved,1);assert.equal(f.calls.release,0);
+  assert.equal(p.actividad,"");assert.deepEqual(p.items,[]);
+  assert.equal(p.rubricaMatriz.criterios.length,3);assert.equal(p.rubricaMatriz.niveles.length,4);
+  assert.equal(Math.round(p.rubricaMatriz.criterios.reduce((total,c)=>total+c.puntajeMaximo,0)*100),1000);
+  for(const row of p.rubricaMatriz.criterios){assert.equal(row.descriptores.length,4);assert.equal(row.puntajes.length,4)}
+ });
+});
+test("rubric accepts task text in different harmless formats and map receives an autonomous task if omitted",async()=>{
+ const fixtureRubric=structuredClone(instrumentFixtures["Rúbrica"]);
+ const normalize=(p,instrument="Rúbrica")=>instruments.normalizeAssessmentInstrument(p,{instrument,count:3,codes:["OA 01"],total:10});
+ for(const input of [{actividad:{descripcion:"Exposición oral"}},{actividad:"",tarea:"Trabajo práctico"},{consigna:"Presenta un producto"}]){
+  const p={...structuredClone(fixtureRubric),actividad:"",...input};
+  assert.equal(normalize(p).ok,true);assert.ok(p.actividad);
+ }
+ const map=structuredClone(instrumentFixtures["Mapa conceptual o mental"]);delete map.actividad;
+ assert.equal(normalize(map,"Mapa conceptual o mental").ok,true);assert.match(map.actividad,/Elabora un mapa conceptual o mental/);
 });

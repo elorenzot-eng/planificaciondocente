@@ -153,7 +153,7 @@ async function generateAssessment(u:NonNullable<Awaited<ReturnType<typeof curren
   if(job.count!==1)throw Error("Assessment job no longer active");
   const charge=await reserveAiUse(u.id,tx);if(!charge.ok)throw Error(charge.error||"Sin cupo IA disponible");
   const saved=await save(tx);await tx.assessmentGenerationJob.update({where:{id:jobId},data:{assessmentId:saved.id}});return saved;
- }):await save(prisma);generationSucceeded=true;return NextResponse.json({assessment,...(warning?{warning}:{})},{status:201});}catch(e){console.error("[ai-assessment] unexpected generation error",e);return NextResponse.json({error:"Ocurrió un error inesperado al generar la evaluación. Tu cupo IA no será descontado."},{status:500})}finally{if(entitlement.reserved&&!generationSucceeded)await releaseAiUse(u.id)}
+ }):await save(prisma);generationSucceeded=true;console.info("[ai-assessment] generation_completed",instrument,{count:questions,mode:jobId?"background":"direct"});return NextResponse.json({assessment,...(warning?{warning}:{})},{status:201});}catch(e){console.error("[ai-assessment] unexpected generation error",e);return NextResponse.json({error:"Ocurrió un error inesperado al generar la evaluación. Tu cupo IA no será descontado."},{status:500})}finally{if(entitlement.reserved&&!generationSucceeded)await releaseAiUse(u.id)}
 }
 export async function PATCH(req:Request){
  const u=await currentUser();if(!u)return NextResponse.json({error:"No autorizado"},{status:401});
