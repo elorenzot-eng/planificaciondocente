@@ -137,12 +137,17 @@ export function verifiedAnnualObjectives(level:string,subject:string,objectives:
 }
 export function verifiedAnnualUnits(level:string,subject:string,objectives:Objective[],units:(Unit&{number:number})[]):Unit[]{
  const music=subject==="Música"&&level==="1° Medio";
- const matrix=music?[[1,3,7],[2,4,5,6,7],[1,2,3,5,7],[1,4,5,6,7]]:subject==="Matemática"?verifiedMathUnits[level]:undefined;
+ // MINEDUC Historia 1° y 2° medio, visión global de OA por unidad:
+ // https://www.curriculumnacional.cl/614/articles-34440_programa.pdf (pp. 68-73)
+ // https://www.curriculumnacional.cl/614/articles-34441_programa.pdf (pp. 64-69)
+ const history=subject==="Historia, Geografía y Ciencias Sociales"&&(level==="1° Medio"||level==="2° Medio");
+ const historyMatrix=level==="1° Medio"?[[1,2,3,8,9,11],[4,5,25,6,7,10,16,17,18,23],[12,13,14,15,24],[19,20,21,22]]:[[1,2,3,4,5,6,7],[8,9,10,11,12,13,14,15],[16,17,18,19,20,21],[22,23,24,25]];
+ const matrix=history?historyMatrix:music?[[1,3,7],[2,4,5,6,7],[1,2,3,5,7],[1,4,5,6,7]]:subject==="Matemática"?verifiedMathUnits[level]:undefined;
  if(!matrix||units.length!==matrix.length||new Set(units.map(u=>u.number)).size!==matrix.length||units.some(u=>u.number<1||u.number>matrix.length))return units.map(({id,title,objectiveIds})=>({id,title,objectiveIds}));
- const prefix=music?"MU1M":level==="3° Básico"?"MA03":"MA04";
- const lookup=new Map(objectives.map(o=>[o.code.toUpperCase().replace(/\s+/g,"").replace(/OA0+(\d+)/,"OA$1"),o.id]));
- if(matrix.flat().some(n=>!lookup.has(prefix+"OA"+n)))return units.map(({id,title,objectiveIds})=>({id,title,objectiveIds}));
- return units.map(u=>({id:u.id,title:u.title,objectiveIds:matrix[u.number-1]?.map(n=>lookup.get(prefix+"OA"+n)!)??u.objectiveIds,...(music?{recommendedHours:[20,18,20,18][u.number-1]}:{})}));
+ const prefix=history?(level==="1° Medio"?"HI1M":"HI2M"):music?"MU1M":level==="3° Básico"?"MA03":"MA04";
+ const lookup=new Map(objectives.map(o=>{let code=o.code.toUpperCase().replace(/\s+/g,"").replace(/OA0+(\d+)/,"OA$1");if(history&&/^OA\d+$/.test(code))code=prefix+code;return [code,o.id]}));
+ if(!history&&matrix.flat().some(n=>!lookup.has(prefix+"OA"+n)))return units.map(({id,title,objectiveIds})=>({id,title,objectiveIds}));
+ return units.map(u=>({id:u.id,title:u.title,objectiveIds:matrix[u.number-1]?.every(n=>lookup.has(prefix+"OA"+n))?matrix[u.number-1].map(n=>lookup.get(prefix+"OA"+n)!):u.objectiveIds,...(music?{recommendedHours:[20,18,20,18][u.number-1]}:{})}));
 }
 // The OA number is not globally unique in TP: use specialty and mention to resolve the exact seed code.
 export function tpObjectiveCode(module:{specialty:string;mention?:string},code:string):string|null{
