@@ -11,6 +11,7 @@ const oa34mHCVerifiedExtra=require("./catalogs/oa-3-4-medio-hc-verified-extra.cj
 const oa34mHCMathLanguage=require("./catalogs/oa-3-4-medio-hc-matematica-lengua.cjs");
 const oa34mHCHistoryPhilosophy=require("./catalogs/oa-3-4-medio-hc-historia-filosofia.cjs");
 const oa34mHCPhilosophyExtra=require("./catalogs/oa-3-4-medio-hc-filosofia-extra.cjs");
+const oa34mHCDifferentiatedArtsPE=require("./catalogs/oa-3-4-medio-hc-diferenciada-artes-ef.cjs");
 const oa34mHCGeneralElectives=require("./catalogs/oa-3-4-medio-hc-general-electives.cjs");
 const tpPriority=require("./catalogs/tp-priority.cjs");
 const tpModules=require("./catalogs/tp-modules-priority.cjs");
@@ -201,7 +202,7 @@ const blocks=[
  ...oa12m,
  ...oa34mHC,
  ...oa34mHCSciences,
- ...oa34mHCVerifiedExtra,...oa34mHCMathLanguage,...oa34mHCHistoryPhilosophy,...oa34mHCPhilosophyExtra,...oa34mHCGeneralElectives,
+ ...oa34mHCVerifiedExtra,...oa34mHCMathLanguage,...oa34mHCHistoryPhilosophy,...oa34mHCPhilosophyExtra,...oa34mHCGeneralElectives,...oa34mHCDifferentiatedArtsPE,
  {level:"1° Básico",subject:"Matemática",expected:20,objectives:[
 ["MA01 OA 01","Conteo de números hasta 100 en distintas secuencias."],
 ["MA01 OA 02","Uso de números ordinales del 1.º al 10.º."],
