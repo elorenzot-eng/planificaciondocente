@@ -1,14 +1,14 @@
 import * as d from "docx";
 import sharp from "sharp";
 import {assessmentHeader,assessmentContext} from "./assessment-header";
-import {assessmentAnswer,assessmentOption,assessmentText as text} from "./assessment-export-format";
+import {assessmentAnswer,assessmentOption,assessmentStudentInstructions,assessmentText as text} from "./assessment-export-format";
 import {assessmentVisualSource} from "./assessment-visual";
 import {difficultySummary,difficultyBands} from "./assessment-difficulty";
 
-export const ASSESSMENT_WORD_FORMAT = "2026-12-28-v2";
+export const ASSESSMENT_WORD_FORMAT = "2026-12-28-v3";
 export const ASSESSMENT_WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export function assessmentWordFilename(teacher:boolean) {
- return "EducAntay_Evaluacion_Formato_v2_"+(teacher?"Pauta_Docente":"Estudiante")+".docx";
+ return "EducAntay_Evaluacion_Formato_v3_"+(teacher?"Pauta_Docente":"Estudiante")+".docx";
 }
 
 async function visualPng(item:any) {
@@ -73,7 +73,7 @@ export async function buildAssessmentWord(assessment:any,showAnswers:boolean) {
  title("2.- Contenidos a evaluar");list(p.contenidosEvaluar??p.contenidos);
  title("3.- Criterios e indicadores de la evaluación");
  if(Array.isArray(p.criterios)&&p.criterios.length)p.criterios.forEach((c:any,i:number)=>add((i+1)+". "+text(c?.criterio??c?.indicador??c?.descripcion??c)+(c?.oa?" · OA: "+text(c.oa):"")));else list(p.criterios);
- title("4.- Instrucciones:");list(p.instrucciones);
+ title("4.- Instrucciones:");const instructions=assessmentStudentInstructions(p);list(instructions.length?instructions:null);
  if(Array.isArray(p.escala)&&p.escala.length){title("Escala");list(p.escala)}
  const items=Array.isArray(p.items)?p.items:[];
  if(items.length){title("Ítems");for(const [i,x] of items.entries()){
