@@ -1,3 +1,4 @@
+import {assessmentInstrumentSections} from "./assessment-instruments";
 import * as d from "docx";
 import sharp from "sharp";
 import {assessmentHeader,assessmentContext} from "./assessment-header";
@@ -5,10 +6,10 @@ import {assessmentAnswer,assessmentOption,assessmentStudentInstructions,assessme
 import {assessmentVisualSource} from "./assessment-visual";
 import {difficultySummary,difficultyBands} from "./assessment-difficulty";
 
-export const ASSESSMENT_WORD_FORMAT = "2026-12-28-v4";
+export const ASSESSMENT_WORD_FORMAT = "2026-12-28-v5";
 export const ASSESSMENT_WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export function assessmentWordFilename(teacher:boolean) {
- return "EducAntay_Evaluacion_Formato_v4_"+(teacher?"Pauta_Docente":"Estudiante")+".docx";
+ return "EducAntay_Evaluacion_Formato_v5_"+(teacher?"Pauta_Docente":"Estudiante")+".docx";
 }
 
 async function visualPng(item:any) {
@@ -85,18 +86,28 @@ export async function buildAssessmentWord(assessment:any,showAnswers:boolean) {
    alternatives.forEach((a:any,j:number)=>add(assessmentOption(a,j)));
    if(!alternatives.length)add("__________________________________________________________________");
  }}
- if(p.rubricaMatriz?.criterios?.length){
-   title("Rúbrica");const levels=p.rubricaMatriz.niveles||[];
-   const cell=(v:any)=>new d.TableCell({children:[paragraph(v)]});
-   const rows=[new d.TableRow({children:[cell("Criterio"),...levels.map((l:any)=>cell(l.nombre))]})];
-   p.rubricaMatriz.criterios.forEach((cr:any)=>rows.push(new d.TableRow({children:[cell(cr.criterio),...levels.map((l:any,i:number)=>cell(Array.isArray(cr.descriptores)?cr.descriptores[i]:cr.descriptores?.[l.nombre]??cr.descriptores?.[i]))]})));
-   children.push(new d.Table({rows,width:{size:100,type:d.WidthType.PERCENTAGE}}));
+ for(const section of assessmentInstrumentSections(p)){
+   if(section.title==="Interpretación de resultados"&&section.fields?.length===1){add(section.title+": "+section.fields[0].value,{size:20,before:100,after:45});continue;}
+   title(section.title);
+   if(section.columns&&section.rows){
+    const columns=section.columns,keyWidth=section.columns.length>=5?2700:3400;
+    const widths=columns.map((_,i)=>i===0?keyWidth:Math.floor((10106-keyWidth)/(columns.length-1)));
+    const cell=(value:string,i:number,header=false)=>new d.TableCell({
+     width:{size:widths[i],type:d.WidthType.DXA},
+     margins:{top:65,bottom:65,left:75,right:75},
+     ...(header?{shading:{fill:"E8EEF4"}}:{}),
+     children:value.split("\n").map(v=>paragraph(v,{size:20,bold:header||i===0,after:45}))
+    });
+    const rows=[new d.TableRow({tableHeader:true,cantSplit:true,children:columns.map((v,i)=>cell(v,i,true))}),
+     ...section.rows.map(row=>new d.TableRow({cantSplit:true,children:row.map((v,i)=>cell(v,i))}))];
+    children.push(new d.Table({rows,columnWidths:widths,width:{size:10106,type:d.WidthType.DXA},layout:d.TableLayoutType.FIXED}));
+   }
+   if(section.fields)for(const field of section.fields){add(field.label+":",{bold:true,keepNext:true});for(const line of field.value.split("\n"))add(line);}
  }
- for(const [label,key] of [["Lista de cotejo","listaCotejo"],["Escala de valoración","escalaValoracion"],["Pauta de observación","pautaObservacion"]] as const){if(p[key]){title(label);list(p[key])}}
  if(showAnswers){
    const summary=difficultySummary(p.configuracionDificultad);
    if(summary){title("Grado de dificultad");add(summary);if(p.configuracionDificultad.cantidades)add("Ítems planificados: "+difficultyBands.map(k=>k+": "+p.configuracionDificultad.cantidades[k]).join(" · "))}
-   title("Pauta de respuestas y corrección");
+   if(items.length||(Array.isArray(p.pautaCorreccion)?p.pautaCorreccion.length:!!p.pautaCorreccion))title("Pauta de respuestas y corrección");
    items.forEach((x:any,i:number)=>add(text(x.numero??i+1)+". "+(assessmentAnswer(x)||"Respuesta abierta: revisar criterios de corrección")+(x.oa?" · OA: "+text(x.oa):"")+(p.configuracionDificultad&&x.dificultad?" · Dificultad: "+text(x.dificultad):"")));
    if(p.pautaCorreccion)list(p.pautaCorreccion);
  }
