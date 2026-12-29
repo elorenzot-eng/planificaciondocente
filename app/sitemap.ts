@@ -15,6 +15,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/organizar-ano-escolar-2027",
     "/planificaciones-tecnico-profesionales",
     "/estrategia-simce-paes-2027",
+    "/calculadora-notas",
+    "/calculadora-horas-pedagogicas",
     "/recursos-docentes",
     "/recursos-docentes/planificacion-docente",
     "/recursos-docentes/dua-planificacion-docente",
