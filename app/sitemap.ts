@@ -17,6 +17,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/estrategia-simce-paes-2027",
     "/calculadora-notas",
     "/calculadora-horas-pedagogicas",
+    "/generador-escala-notas",
+    "/calculadora-cobertura-curricular",
     "/recursos-docentes",
     "/recursos-docentes/planificacion-docente",
     "/recursos-docentes/dua-planificacion-docente",
