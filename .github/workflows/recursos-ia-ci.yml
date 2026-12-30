@@ -1,0 +1,23 @@
+name: Validación recursos IA
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [mejora-recursos-ia-2027]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://test:test@127.0.0.1:5432/test
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:recursos
+      - run: npm run build
