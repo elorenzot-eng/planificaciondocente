@@ -5,20 +5,11 @@ const shorten=(s:string,max:number)=>s.length<=max?s:s.slice(0,max-1).replace(/\
 type Picture={data:string;width:number;height:number};
 const picture=async(value:unknown):Promise<Picture|null>=>{
  const s=String(value||"").replace(/\s/g,"").replace(/^data:image\/jpg/i,"data:image/jpeg");
- if(!/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(s))return null;
- if(typeof document==="undefined"){
-  // The PNG header supplies dimensions for server-side tests; web export uses Image.
-  if(!s.startsWith("data:image/png;"))return null;
-  try{const header=atob(s.split(",")[1].slice(0,40));if(header.slice(1,4)!=="PNG")return null;const n=(i:number)=>header.charCodeAt(i)*16777216+header.charCodeAt(i+1)*65536+header.charCodeAt(i+2)*256+header.charCodeAt(i+3);const width=n(16),height=n(20);return width&&height?{data:s,width,height}:null}catch{return null}
- }
+ if(s.length>16_000_000||!/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(s))return null;
  try{
-  const image=new Image();
-  await new Promise<void>((resolve,reject)=>{const t=setTimeout(()=>reject(Error("Imagen no disponible")),6000);image.onload=()=>{clearTimeout(t);resolve()};image.onerror=()=>{clearTimeout(t);reject(Error("Imagen no disponible"))};image.src=s});
-  if(!image.naturalWidth||!image.naturalHeight)return null;
-  if(!s.startsWith("data:image/webp;"))return {data:s,width:image.naturalWidth,height:image.naturalHeight};
-  const scale=Math.min(1,1400/Math.max(image.naturalWidth,image.naturalHeight));
-  const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-  const ctx=canvas.getContext("2d");if(!ctx)return null;ctx.drawImage(image,0,0,canvas.width,canvas.height);return {data:canvas.toDataURL("image/png"),width:canvas.width,height:canvas.height};
+  const {default:sharp}=await import("sharp");
+  const image=await sharp(Buffer.from(s.split(",")[1],"base64"),{limitInputPixels:25_000_000}).resize(1400,1400,{fit:"inside",withoutEnlargement:true}).png().toBuffer({resolveWithObject:true});
+  return {data:"data:image/png;base64,"+image.data.toString("base64"),width:image.info.width,height:image.info.height};
  }catch{return null}
 };
 /** Downloads use the existing material, not a new AI generation. All text and design shapes are editable. */
@@ -72,8 +63,3 @@ export async function createSupportMaterialPowerPoint(result:any):Promise<Blob>{
  return output as Blob;
 }
 function slideImageContain(data:Picture,x:number,y:number,w:number,h:number){const scale=Math.min(w/data.width,h/data.height),iw=data.width*scale,ih=data.height*scale;return {x:x+(w-iw)/2,y:y+(h-ih)/2,w:iw,h:ih}}
-export async function downloadSupportMaterialPowerPoint(result:any){
- const blob=await createSupportMaterialPowerPoint(result);const url=URL.createObjectURL(blob),a=document.createElement("a");
- a.href=url;a.download=(String(result?.title||"Presentación EducAntay").replace(/[\\/:*?"<>|]+/g,"-").slice(0,120)||"Presentación EducAntay")+".pptx";
- document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-}
