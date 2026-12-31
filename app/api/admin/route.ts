@@ -102,7 +102,16 @@ export async function PATCH(req: Request) {
     if (admin.role !== "SUPERADMIN") return NextResponse.json({error:"No autorizado"},{status:403});
     const target = await prisma.user.findUnique({where:{id}});
     if (!target || target.email !== "demo@educantay.cl" || target.role === "SUPERADMIN") return NextResponse.json({error:"Cuenta demo no autorizada"},{status:400});
-    if (target.accountType === "INDIVIDUAL") return NextResponse.json({error:"La cuenta ya es individual; revisar su suscripción antes de convertirla"},{status:409});
+    if (target.accountType === "INDIVIDUAL") {
+      // Restore only the free, dedicated demo. Never turn a paid plan into a free account.
+      if (target.role !== "DOCENTE" || target.monthlyPriceClp !== 0) return NextResponse.json({error:"Esta cuenta no es una demo gratuita autorizada"},{status:409});
+      const updated = await prisma.user.updateMany({
+        where:{id:target.id,email:"demo@educantay.cl",role:"DOCENTE",accountType:"INDIVIDUAL",monthlyPriceClp:0},
+        data:{active:true,subscriptionStatus:"ACTIVE",subscriptionEndsAt:new Date("2099-12-31T00:00:00Z"),monthlyAiLimit:60,monthlyAiUsed:0,aiUsageResetAt:new Date(Date.now()+30*86400000)}
+      });
+      if(updated.count!==1)return NextResponse.json({error:"La cuenta cambió durante la operación; vuelve a revisar su estado"},{status:409});
+      return NextResponse.json({message:"Cuenta demo reactivada con 60 generaciones disponibles"});
+    }
     const item = await prisma.$transaction(async tx => {
       const org = await tx.organization.create({data:{name:"Cuenta personal · Demo "+target.name}});
       const school = await tx.school.create({data:{name:"Espacio personal de "+target.name,organizationId:org.id}});
