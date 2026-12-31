@@ -46,6 +46,40 @@ export async function createAnnualPlanningWord(plan:AnnualPlanWithLessons,teache
   {value:w.kind==="excluded"?"Sin clases":w.kind==="reserve"?"Reserva: reforzamiento, evaluación o contingencias":w.segments.map(s=>s.title+" ("+s.hours+" h)")},
   {value:w.kind==="teaching"?w.segments.map(s=>s.codes.join(", ")):"—"},{value:String(w.hours),center:true}
  ]),false,true));
+ // Visual annual timeline: a native Word chart-like table, using the same month data and
+ // color palette as the on-screen timeline. Merge only consecutive active months, so
+ // interruptions are not represented as planned teaching. Nothing depends on screenshots or fonts.
+ children.push(h("Vista visual del cronograma anual",1,true),p("Secuencia prevista de unidades de aprendizaje por mes. Las barras de colores indican los meses con horas pedagógicas asignadas; los espacios claros indican meses sin actividad de esa unidad.",{color:muted,size:20,after:180,keepNext:true}));
+ const timelineUnitWidth=4000,timelineTotalWidth=1100;
+ const timelineMonthWidth=Math.floor((CONTENT_WIDTH-timelineUnitWidth-timelineTotalWidth)/Math.max(1,months.length));
+ const timelineWidths=[timelineUnitWidth,...months.map(()=>timelineMonthWidth),timelineTotalWidth+(CONTENT_WIDTH-timelineUnitWidth-timelineTotalWidth-timelineMonthWidth*months.length)];
+ const palette=["11998E","2563EB","A78BFA","D89B69"];
+ const timelineCell=(value:string,width:number,fill:string,span=1,header=false,center=false,bar=false)=>new TableCell({
+  width:{size:width,type:WidthType.DXA},columnSpan:span>1?span:undefined,
+  verticalAlign:VerticalAlignTable.CENTER,
+  shading:{type:ShadingType.CLEAR,fill,color:"auto"},
+  margins:{top:128,bottom:128,left:80,right:80},
+  children:[new Paragraph({alignment:center?AlignmentType.CENTER:AlignmentType.LEFT,spacing:{after:0,line:245},children:[text(value,header,20,header?blue:ink)]})],
+  ...(bar?{borders:{left:{style:BorderStyle.NONE,size:0,color:fill},right:{style:BorderStyle.NONE,size:0,color:fill}}}:{})
+ });
+ const visualUnits=units.filter(u=>u.hours>0);
+ const timelineRows=visualUnits.map((u,i)=>{
+  const cells=[timelineCell(u.title,timelineUnitWidth,"FFFFFF")];
+  for(let j=0;j<months.length;){
+   const active=monthHours(u.id,months[j])>0;
+   let end=j+1;
+   if(active)while(end<months.length&&monthHours(u.id,months[end])>0)end++;
+   const span=end-j;
+   cells.push(timelineCell("",timelineMonthWidth*span,active?palette[i%palette.length]:"F1F5F9",span,false,true,active));
+   j=end;
+  }
+  cells.push(timelineCell(String(u.hours)+" h",timelineWidths[timelineWidths.length-1],"FFFFFF",1,false,true));
+  return new TableRow({cantSplit:true,children:cells});
+ });
+ children.push(new Table({width:{size:CONTENT_WIDTH,type:WidthType.DXA},columnWidths:timelineWidths,layout:TableLayoutType.FIXED,
+  borders:{top:border,bottom:border,left:border,right:border,insideHorizontal:{style:BorderStyle.SINGLE,size:6,color:"FFFFFF"},insideVertical:{style:BorderStyle.SINGLE,size:3,color:"DCE4ED"}},
+  rows:[new TableRow({tableHeader:true,cantSplit:true,children:["Unidad de aprendizaje",...months.map(m=>monthNames[Number(m.slice(5))-1]),"Total"].map((value,i)=>timelineCell(value,timelineWidths[i],"E6EDF4",1,true,i>0))}),...timelineRows]}));
+ children.push(p("El total corresponde a las horas de enseñanza de cada unidad. La asignación mensual toma como referencia el inicio de cada semana; no representa un registro de avance real.",{color:muted,size:20,before:150,after:50}));
  // 2. Monthly Gantt uses native, fully editable shaded cells and exact hours.
  children.push(h("Diagrama Gantt",1,true),p("Distribución mensual de horas pedagógicas por unidad. Las celdas coloreadas representan actividad prevista. Cada semana se asigna al mes de su inicio.",{color:muted,size:20,after:140,keepNext:true}));
  const unitWidth=3550,totalWidth=1000,monthWidth=Math.floor((CONTENT_WIDTH-unitWidth-totalWidth)/Math.max(1,months.length));
@@ -79,7 +113,7 @@ export async function createAnnualPlanningWord(plan:AnnualPlanWithLessons,teache
   const moments=(["inicio","desarrollo","cierre"] as const).map(key=>{const m=lesson[key];return[{value:key.charAt(0).toUpperCase()+key.slice(1)+" ("+m.minutos+" min)"},{value:m.actividadesDocente},{value:m.actividadesEstudiantes}]});
   children.push(table(["Momento","Actividades del docente","Actividades de los estudiantes"],[2200,Math.floor((CONTENT_WIDTH-2200)/2),Math.ceil((CONTENT_WIDTH-2200)/2)],moments,false,true),field("Recursos",lesson.recursos.join("; ")),field("DUA",lesson.dua.join("; ")||"No solicitado"),field("Evaluación formativa",lesson.evaluacionFormativa),field("Evidencia",lesson.evidencia),field("Ticket de salida",lesson.ticketSalida));
  }
- const doc=new Document({creator:"EducAntay",title:"Planificación de la asignatura — "+plan.input.subject,description:"Planificación anual, cronograma, Gantt y clases",styles:{default:{document:{run:{font,size:22,color:ink},paragraph:{spacing:{after:100,line:265}}}}},sections:[
+ const doc=new Document({creator:"EducAntay",title:"Planificación de la asignatura — "+plan.input.subject,description:"Planificación anual, cronograma visual, Gantt y clases",styles:{default:{document:{run:{font,size:22,color:ink},paragraph:{spacing:{after:100,line:265}}}}},sections:[
   {properties:{page:{size:{width:A4_WIDTH,height:A4_HEIGHT,orientation:PageOrientation.PORTRAIT},margin:{top:1440,bottom:1440,left:1440,right:1440}},verticalAlign:VerticalAlignSection.CENTER},children:cover},
   {properties:{type:SectionType.NEXT_PAGE,page:{size:{width:A4_WIDTH,height:A4_HEIGHT,orientation:PageOrientation.LANDSCAPE},margin:{top:MARGIN,bottom:MARGIN,left:MARGIN,right:MARGIN}},verticalAlign:VerticalAlignSection.TOP},footers:{default:new Footer({children:[new Paragraph({alignment:AlignmentType.CENTER,children:[text("EducAntay — Página ",false,18,muted),new TextRun({children:[PageNumber.CURRENT],font,size:18,color:muted})]})]})},children}
  ]});
