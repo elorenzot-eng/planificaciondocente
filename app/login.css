@@ -69,3 +69,19 @@
     max-width:100%;
   }
 }
+
+/* Native-only welcome: a dedicated entry screen without commercial checkout links. */
+.nativeWelcomePage{place-items:center;padding:clamp(14px,4vw,24px)}
+.nativeWelcomeCard{text-align:center;max-width:100%;padding:30px 26px}
+.nativeWelcomeLogo{display:block;width:210px;height:auto;max-width:100%;margin:0 auto 12px;object-fit:contain}
+.nativeWelcomeCard h1{font-size:clamp(1.7rem,6vw,2rem);line-height:1.16;color:#123f6d;margin:0 0 12px}
+.nativeWelcomeCard>p{font-size:.97rem;line-height:1.55;margin:0;color:#526a80}
+.nativeWelcomeFeatures{display:grid;gap:11px;text-align:left;list-style:none;padding:16px 0;margin:12px 0 16px;border-block:1px solid #e5edf4}
+.nativeWelcomeFeatures li{display:flex;align-items:flex-start;gap:10px;color:#31516d;font-size:.91rem;line-height:1.4;font-weight:650}
+.nativeWelcomeFeatures li::before{content:"✓";align-self:flex-start;flex:0 0 21px;color:#168b67;background:#e7f7f1;text-align:center;border-radius:50%;font-weight:800;line-height:21px}
+.nativeWelcomeCard .nativeWelcomeEnter{width:100%;min-height:48px;background:#245fca;color:#fff;border:0;font-size:1.04rem}
+.nativeWelcomeCard .nativeWelcomeAccount{font-size:.82rem;margin:12px 0 20px}
+.nativeWelcomeFooter{padding-top:12px;border-top:1px solid #e5edf4;font-size:.8rem}
+.nativeWelcomeFooter a{color:#31516d;text-decoration:underline}
+.loginCard .nativeWelcomeBack{display:block;width:100%;margin-top:12px;min-height:44px}
+@media(max-width:520px){.nativeWelcomePage{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}.nativeWelcomeCard{padding:26px 22px}}
