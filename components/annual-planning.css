@@ -71,3 +71,11 @@
 #annual-result{scroll-margin-top:90px}
 @media(max-width:1150px){.annualFormShortcut{display:block;margin:10px 0}.annualFormShortcut button{width:100%}}
 @media print{.annualFormShortcut{display:none!important}}
+
+.annualWordExport{padding:14px 16px;margin:14px 0;border:1px solid #d5e4f2;border-radius:10px;background:#f8fbff;scroll-margin-top:90px}
+.annualWordExport h3{margin:0 0 10px;font-size:16px;color:#123f6d}
+.annualWordExport label{display:block;font-size:13px;font-weight:600;color:#18334b}
+.annualWordExport input{display:block;width:100%;margin:6px 0;min-width:0}
+.annualWordExport .annualHint{margin:8px 0 12px}
+.annualWordExport button{max-width:100%;white-space:normal}
+@media print{.annualWordExport{display:none!important}}
