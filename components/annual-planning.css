@@ -51,3 +51,23 @@
 .annualTimeline{overflow-x:auto;margin:12px 0 24px;min-width:0}.annualTimelineHeader,.annualTimelineRow{display:grid;grid-template-columns:minmax(170px,28%) minmax(380px,1fr);align-items:center;gap:12px;margin-bottom:8px}.annualTimelineHeader{display:flex;padding-left:calc(28% + 12px);gap:0}.annualTimelineHeader>span:first-child{display:none}.annualTimelineHeader>span:not(:first-child){flex:1;text-align:center;font-size:12px;color:#526b82}.annualTimelineRow>span{font-size:12px;line-height:1.35;overflow-wrap:anywhere}.annualTimelineTrack{display:grid;min-height:28px;background:repeating-linear-gradient(90deg,#f3f6f9 0,#f3f6f9 calc(100% / 10 - 1px),#dce4ed calc(100% / 10 - 1px),#dce4ed calc(100% / 10));border-radius:7px;overflow:hidden}.annualTimelineBar{height:22px;align-self:center;border-radius:6px;background:#11998e}.annualTimelineBar1{background:#2563eb}.annualTimelineBar2{background:#a78bfa}.annualTimelineBar3{background:#d89b69}@media print{.annualTimeline{overflow:visible}.annualTimelineHeader,.annualTimelineRow{grid-template-columns:28% minmax(0,1fr)}.annualTimelineTrack{-webkit-print-color-adjust:exact;print-color-adjust:exact}.annualTimelineBar{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 
 .annualCurriculum label{display:flex;align-items:flex-start;gap:8px;margin:7px 0;line-height:1.4}.annualCurriculum input[type=checkbox]{flex:none;width:17px;height:17px;margin:2px 0;min-width:17px}.annualCurriculum small{display:block;font-weight:400;color:#526b82;white-space:normal}.annualCurriculum details{max-height:300px;overflow:auto;border:1px solid #dbe5ef;padding:9px;border-radius:8px;margin:6px 0}.annualCurriculum summary{cursor:pointer;font-weight:600}.annualSessions{margin:20px 0;padding:14px;border:1px solid #d1e5fb;border-radius:12px;background:#f8fbff}.annualSessions label{display:block}.annualSessions progress{width:100%;height:12px;margin-top:12px;accent-color:#1b80a7}.annualSessions .annualUnit{background:white}.annualSessions .annualUnit p{white-space:pre-wrap;overflow-wrap:anywhere}.annualGantt td button{display:block;margin:6px auto 0;font-size:11px;white-space:nowrap}
+
+/* Contextual guidance for the transition from an annual plan to individual lessons. */
+.annualNextStep{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 16px;margin:14px 0 20px;border:1px solid #b9ddd8;border-left:4px solid #0c8278;border-radius:10px;background:#eefaf7;color:#17463e}
+.annualNextStep h3{margin:0 0 6px;font-size:16px;line-height:1.35}
+.annualNextStep p{margin:0;font-size:13px;line-height:1.5}
+.annualNextStep button{flex:0 0 auto;max-width:100%;white-space:normal;padding:11px 14px;border:1px solid #0c756d;border-radius:9px;background:#0c756d;color:#fff;font-weight:700;cursor:pointer}
+.annualSessionGuide{margin:12px 0;padding:13px 15px;border:1px solid #d1e5fb;border-radius:10px;background:white}
+.annualSessionGuide h4{margin:0 0 8px;font-size:15px;color:#123f6d}
+.annualSessionGuide ol{margin:0;padding-left:20px;display:grid;gap:8px;font-size:13px;line-height:1.5}
+.annualSelectionSummary{font-size:13px;font-weight:600;color:#174f87;margin:10px 0}
+.annualActions .annualGenerateButton{background:#174f87;color:#fff;border-color:#174f87}
+#annual-session-panel,#annual-save-plan{scroll-margin-top:90px}
+#annual-session-heading:focus-visible{outline:2px solid #0c8278;outline-offset:4px;border-radius:3px}
+.annualSessions .annualWarning a{color:inherit;text-decoration:underline;font-weight:700}
+@media(max-width:760px){.annualNextStep{align-items:stretch;flex-direction:column}.annualNextStep button{width:100%}}
+@media print{.annualPlanning .annualNextStep,.annualPlanning .annualSessions{display:none!important}}
+.annualFormShortcut{display:none}
+#annual-result{scroll-margin-top:90px}
+@media(max-width:1150px){.annualFormShortcut{display:block;margin:10px 0}.annualFormShortcut button{width:100%}}
+@media print{.annualFormShortcut{display:none!important}}
