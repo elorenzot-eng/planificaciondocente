@@ -11,6 +11,7 @@ const lesson=n=>({titulo:"Título "+n,objetivoClase:"Interpretar y reflexionar s
 async function xml(plan,teacherName=teacher,sample=false){
  const buffer=Buffer.from(await (await createAnnualPlanningWord(plan,teacherName)).arrayBuffer());
  if(sample&&process.env.ANNUAL_WORD_SAMPLE)fs.writeFileSync(process.env.ANNUAL_WORD_SAMPLE,buffer);
+ if(sample==="timeline"&&process.env.ANNUAL_WORD_TIMELINE_SAMPLE)fs.writeFileSync(process.env.ANNUAL_WORD_TIMELINE_SAMPLE,buffer);
  const zip=await JSZip.loadAsync(buffer);return zip.file("word/document.xml").async("string");
 }
 function inOrder(doc,strings){let i=-1;for(const s of strings){const next=doc.indexOf(s,i+1);assert.ok(next>i,"Missing or out of order: "+s);i=next}}
@@ -18,10 +19,10 @@ test("annual Word: cover, ordered editable sections, portrait/landscape and part
  const plan=fixture(),sessions=annual.annualSessions(plan);
  assert.equal(sessions.length,4);
  const doc=await xml({...plan,lessons:{[sessions[3].id]:lesson(4),[sessions[1].id]:lesson(2)}},teacher,true);
- inOrder(doc,["PLANIFICACIÓN DE LA ASIGNATURA","Artes Musicales","Curso: 1° Medio A","Nombre del profesor: "+teacher,"Año escolar: 2027","Cronograma anual","Diagrama Gantt","Distribución anual","Planificación anual clase a clase","Clase 2: Título 2","Clase 4: Título 4"]);
+ inOrder(doc,["PLANIFICACIÓN DE LA ASIGNATURA","Artes Musicales","Curso: 1° Medio A","Nombre del profesor: "+teacher,"Año escolar: 2027","Cronograma anual","Vista visual del cronograma anual","Diagrama Gantt","Distribución anual","Planificación anual clase a clase","Clase 2: Título 2","Clase 4: Título 4"]);
  assert.match(doc,/<w:pgSz[^>]*w:w="11906"[^>]*w:h="16838"/);
  assert.match(doc,/<w:pgSz[^>]*w:w="16838"[^>]*w:h="11906"/);
- assert.match(doc,/w:fill="D3E8F7"/);assert.ok((doc.match(/<w:tbl>/g)||[]).length>=5);
+ assert.match(doc,/w:fill="D3E8F7"/);assert.ok((doc.match(/<w:tbl>/g)||[]).length>=6);
  assert.match(doc,/Sin clases/);assert.match(doc,/Reserva: reforzamiento, evaluación o contingencias/);
  assert.match(doc,/2 de 4 planificaciones generadas; 2 pendientes/);assert.match(doc,/>Pendiente</);
  assert.doesNotMatch(doc,/Clase 1: Título 1|Clase 3: Título 3/);
@@ -51,4 +52,33 @@ test("annual UI passes the account name and offers the complete Word alongside c
  assert.match(app,/<AnnualPlanning teacherName=\{user.name\|\|""\}/);
  assert.match(plan,/id="annual-word-teacher"/);assert.match(plan,/Descargar Word anual completo/);assert.match(plan,/downloadAnnualPlanningWord\(plan,teacherName\)/);assert.match(plan,/onDownloadAnnualWord=\{\(\)=>void downloadWord\(\)\}/);
  assert.match(sessions,/Word anual completo/);assert.match(sessions,/Word horizontal/);
+});
+
+function timeline(doc){const start=doc.indexOf("Vista visual del cronograma anual"),end=doc.indexOf("Diagrama Gantt",start);assert.ok(start>=0&&end>start);return doc.slice(start,end);}
+test("annual Word: separate colored timeline for 38 weeks, with month labels, four color-coded units and totals",async()=>{
+ const base=fixture({calendarWeeks:38,excludedWeeks:[18],reserveWeeks:2,unitOrder:["u2","u1","u3","u4"]});
+ const plan=annual.buildAnnualPlan(base.input,[1,2,3,4].map(n=>({id:"o"+n,code:"OA "+n,text:"Objetivo completo de aprendizaje "+n})),[
+  {id:"u1",title:"Unidad 1: Escucha musical, apreciación y análisis de distintas manifestaciones culturales",objectiveIds:["o1"]},
+  {id:"u2",title:"Unidad 2: Interpretación y creación musical",objectiveIds:["o2"]},
+  {id:"u3",title:"Unidad 3: Exploración sonora y composición",objectiveIds:["o3"]},
+  {id:"u4",title:"Unidad 4: Presentación, reflexión y evaluación de proyectos musicales",objectiveIds:["o4"]},
+  {id:"u0",title:"Unidad sin OA",objectiveIds:[]}
+ ]);
+ const doc=await xml(plan,teacher,"timeline"),visual=timeline(doc);
+ inOrder(visual,["Unidad de aprendizaje","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Total","Unidad 2: Interpretación","Unidad 1: Escucha","Unidad 3: Exploración","Unidad 4: Presentación"]);
+ for(const [unit,fill] of [["u2","11998E"],["u1","2563EB"],["u3","A78BFA"],["u4","D89B69"]]){
+  const u=plan.units.find(u=>u.id===unit);
+  const row=(visual.match(/<w:tr>[\s\S]*?<\/w:tr>/g)||[]).find(row=>row.includes(u.title));
+  assert.ok(row,unit);assert.match(row,new RegExp('w:fill="'+fill+'"'));assert.ok(row.includes(">"+u.hours+" h</w:t>"));
+ }
+ assert.match(visual,/w:gridSpan w:val="[2-9]"/);
+ assert.doesNotMatch(visual,/Unidad sin OA|D3E8F7/);
+ assert.match(doc.slice(doc.indexOf("Diagrama Gantt")),/Unidad sin OA/);
+});
+test("annual Word: timeline does not color a month excluded from teaching; gaps and exact teaching totals are preserved",async()=>{
+ const plan=annual.buildAnnualPlan(fixture({calendarWeeks:18,excludedWeeks:[6,7,8,9],reserveWeeks:0,unitOrder:["u1"]}).input,[{id:"o1",code:"OA 1",text:"Objetivo"}],[{id:"u1",title:"Unidad con interrupción",objectiveIds:["o1"]}]);
+ const visual=timeline(await xml(plan));
+ const row=(visual.match(/<w:tr>[\s\S]*?<\/w:tr>/g)||[]).find(row=>row.includes("Unidad con interrupción"));
+ assert.ok(row);inOrder(row,['w:fill="11998E"','w:fill="F1F5F9"','w:fill="11998E"']);assert.ok(row.includes(">"+plan.teachingHours+" h</w:t>"));
+ assert.match(row,/w:gridSpan w:val="[2-9]"/);assert.ok(!visual.includes("Diagrama Gantt"));
 });
