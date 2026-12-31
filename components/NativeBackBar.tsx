@@ -14,7 +14,6 @@ export default function NativeBackBar({ onBack, canGoBack = true }: {
   const exitPending = useRef(false);
   useEffect(() => setNative(isEducAntayNative()), []);
   useEffect(() => {
-    if (!native) return;
     const checkRestoredPage = async (event: PageTransitionEvent) => {
       if (!event.persisted) return;
       try {
@@ -24,8 +23,7 @@ export default function NativeBackBar({ onBack, canGoBack = true }: {
     };
     window.addEventListener("pageshow", checkRestoredPage);
     return () => window.removeEventListener("pageshow", checkRestoredPage);
-  }, [native]);
-  if (!native) return null;
+  }, []);
 
   const goBack = () => {
     if (!canGoBack || exitPending.current) return;
@@ -54,12 +52,12 @@ export default function NativeBackBar({ onBack, canGoBack = true }: {
     }
   };
 
-  return <div className="educantayNativeBackBar noPrint">
+  return <div className={`educantayNativeBackBar ${native ? "isNative" : "isMobileWeb"} noPrint`} role="navigation" aria-label="Navegación y cierre de sesión">
     <button type="button" className="educantayNativeBackButton" onClick={goBack} disabled={!canGoBack || leaving} aria-label="Regresar a la pantalla anterior">
       <span aria-hidden="true">←</span> Regresar
     </button>
     <button type="button" className="educantayNativeExitButton" onClick={exit} disabled={leaving} aria-label="Salir de EducAntay y cerrar sesión">
-      {leaving ? "Saliendo…" : "Salir"} <span aria-hidden="true">↪</span>
+      {leaving ? "Cerrando…" : "Cerrar sesión"} <span aria-hidden="true">↪</span>
     </button>
     {error && <p className="educantayNativeExitError" role="alert">{error}</p>}
   </div>;
