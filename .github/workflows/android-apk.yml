@@ -1,14 +1,19 @@
-# Build trigger: Capacitor 8 / Node 22 · Play-ready consumption build
+# EducAntay Android: isolated build, signed with the existing upload key
 name: Build EducAntay Android
 
 on:
   push:
-    branches: [main]
+    branches: [main, android/play-release-prep]
     paths:
       - ".github/workflows/android-apk.yml"
       - "capacitor.config.ts"
       - "package.json"
+      - "scripts/android-branding.py"
+      - "public/educantay-logo.svg"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -34,21 +39,21 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Install Android build dependencies without changing web package metadata
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0
 
       - name: Create Android project
-        run: npx cap add android
+        run: npx --no-install cap add android
 
       - name: Sync Capacitor
-        run: npx cap sync android
+        run: npx --no-install cap sync android
 
-      - name: Set EducAntay version
+      - name: Set EducAntay version and branding
         run: |
-          sed -i 's/versionName "1.0"/versionName "1.0.0"/' android/app/build.gradle
-          if [ -f android/app/src/main/res/values/strings.xml ]; then
-            sed -i 's/>planificaciondocente</>EducAntay</g' android/app/src/main/res/values/strings.xml
-          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq librsvg2-bin
+          python3 scripts/android-branding.py
+          test -f android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 
       - name: Restore production keystore
         run: |
@@ -125,19 +130,34 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease bundleRelease
 
-      - name: Verify signed AAB
-        run: jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab
+      - name: Verify signed release and package metadata
+        run: |
+          set -eo pipefail
+          bundle=android/app/build/outputs/bundle/release/app-release.aab
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          jarsigner -verify "$bundle" | tee /tmp/educantay-aab-verify.txt
+          grep -q "jar verified." /tmp/educantay-aab-verify.txt
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK not configured}}"
+          tools="$(find "$sdk/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt" dump badging "$apk" | tee /tmp/educantay-apk-badging.txt
+          grep -q "package: name='cl.educantay.app' versionCode='2' versionName='1.0.1'" /tmp/educantay-apk-badging.txt
+          grep -q "targetSdkVersion:'36'" /tmp/educantay-apk-badging.txt
+          sha256sum "$bundle" "$apk"
+
 
       - name: Upload production APK
         uses: actions/upload-artifact@v4
         with:
-          name: EducAntay-v1.0-production-apk
+          name: EducAntay-v1.0.1-candidate-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+          retention-days: 90
 
       - name: Upload production AAB
         uses: actions/upload-artifact@v4
         with:
-          name: EducAntay-v1.0-production-aab
+          name: EducAntay-v1.0.1-candidate-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+          retention-days: 90
